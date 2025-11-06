@@ -1,0 +1,246 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
+import type { CallLog, Campaign } from "@shared/schema";
+import { TrendingUp, TrendingDown, Phone, CheckCircle, XCircle, Calendar } from "lucide-react";
+
+export default function Reports() {
+  const { data: callLogs = [], isLoading: logsLoading } = useQuery<CallLog[]>({
+    queryKey: ["/api/call-logs"],
+  });
+
+  const { data: campaigns = [], isLoading: campaignsLoading } = useQuery<Campaign[]>({
+    queryKey: ["/api/campaigns"],
+  });
+
+  const isLoading = logsLoading || campaignsLoading;
+
+  const totalCalls = callLogs.length;
+  const acceptedCalls = callLogs.filter(c => c.outcome === "accepted").length;
+  const declinedCalls = callLogs.filter(c => c.outcome === "declined").length;
+  const noAnswerCalls = callLogs.filter(c => c.outcome === "no-answer").length;
+  const successRate = totalCalls > 0 ? ((acceptedCalls / totalCalls) * 100).toFixed(1) : "0";
+
+  const outcomeData = [
+    { name: "Accepted", value: acceptedCalls, color: "hsl(var(--chart-2))" },
+    { name: "Declined", value: declinedCalls, color: "hsl(var(--destructive))" },
+    { name: "No Answer", value: noAnswerCalls, color: "hsl(var(--muted))" },
+  ];
+
+  const campaignStats = campaigns.map(campaign => {
+    const campaignCalls = callLogs.filter(log => log.campaignId === campaign.id);
+    const accepted = campaignCalls.filter(c => c.outcome === "accepted").length;
+    return {
+      name: campaign.name.length > 20 ? campaign.name.substring(0, 20) + "..." : campaign.name,
+      calls: campaignCalls.length,
+      accepted,
+      rate: campaignCalls.length > 0 ? ((accepted / campaignCalls.length) * 100).toFixed(0) : "0",
+    };
+  });
+
+  const callsByDay = callLogs.reduce((acc, log) => {
+    const date = new Date(log.startedAt).toLocaleDateString();
+    acc[date] = (acc[date] || 0) + 1;
+    return acc;
+  }, {} as Record<string, number>);
+
+  const dailyData = Object.entries(callsByDay)
+    .slice(-7)
+    .map(([date, count]) => ({ date, calls: count }));
+
+  return (
+    <div className="flex-1 overflow-auto">
+      <div className="mx-auto max-w-7xl space-y-8 p-8">
+        <div>
+          <h1 className="text-2xl font-semibold">Reports & Analytics</h1>
+          <p className="text-sm text-muted-foreground">
+            View performance metrics and campaign insights
+          </p>
+        </div>
+
+        {isLoading ? (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+            {[...Array(4)].map((_, i) => (
+              <Card key={i}>
+                <CardHeader className="space-y-0 pb-2">
+                  <div className="h-4 w-24 animate-pulse rounded bg-muted" />
+                </CardHeader>
+                <CardContent>
+                  <div className="h-8 w-16 animate-pulse rounded bg-muted" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+                <p className="text-sm font-medium text-muted-foreground">Total Calls</p>
+                <Phone className="h-5 w-5 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">{totalCalls}</div>
+                <p className="text-xs text-muted-foreground">All time</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+                <p className="text-sm font-medium text-muted-foreground">Accepted</p>
+                <CheckCircle className="h-5 w-5 text-chart-2" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-chart-2">{acceptedCalls}</div>
+                <p className="text-xs text-muted-foreground">{successRate}% success rate</p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+                <p className="text-sm font-medium text-muted-foreground">Declined</p>
+                <XCircle className="h-5 w-5 text-destructive" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-destructive">{declinedCalls}</div>
+                <p className="text-xs text-muted-foreground">
+                  {totalCalls > 0 ? ((declinedCalls / totalCalls) * 100).toFixed(1) : "0"}% of total
+                </p>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+                <p className="text-sm font-medium text-muted-foreground">No Answer</p>
+                <Calendar className="h-5 w-5 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold">{noAnswerCalls}</div>
+                <p className="text-xs text-muted-foreground">
+                  {totalCalls > 0 ? ((noAnswerCalls / totalCalls) * 100).toFixed(1) : "0"}% of total
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg font-medium">Call Outcomes</CardTitle>
+              <CardDescription>Distribution of call results</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <div className="flex h-[300px] items-center justify-center">
+                  <div className="h-32 w-32 animate-pulse rounded-full bg-muted" />
+                </div>
+              ) : totalCalls === 0 ? (
+                <div className="flex h-[300px] items-center justify-center text-sm text-muted-foreground">
+                  No data available
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <PieChart>
+                    <Pie
+                      data={outcomeData}
+                      cx="50%"
+                      cy="50%"
+                      labelLine={false}
+                      label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                      outerRadius={100}
+                      fill="#8884d8"
+                      dataKey="value"
+                    >
+                      {outcomeData.map((entry, index) => (
+                        <Cell key={`cell-${index}`} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip />
+                  </PieChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg font-medium">Daily Call Volume</CardTitle>
+              <CardDescription>Calls made over the last 7 days</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <div className="flex h-[300px] items-center justify-center">
+                  <div className="h-48 w-full animate-pulse rounded bg-muted" />
+                </div>
+              ) : dailyData.length === 0 ? (
+                <div className="flex h-[300px] items-center justify-center text-sm text-muted-foreground">
+                  No data available
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <BarChart data={dailyData}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
+                    <XAxis
+                      dataKey="date"
+                      tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }}
+                    />
+                    <YAxis tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 12 }} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: "hsl(var(--popover))",
+                        border: "1px solid hsl(var(--border))",
+                        borderRadius: "6px",
+                      }}
+                    />
+                    <Bar dataKey="calls" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg font-medium">Campaign Performance</CardTitle>
+            <CardDescription>Success metrics by campaign</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {isLoading ? (
+              <div className="space-y-4">
+                {[...Array(3)].map((_, i) => (
+                  <div key={i} className="flex items-center gap-4">
+                    <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+                    <div className="h-4 flex-1 animate-pulse rounded bg-muted" />
+                  </div>
+                ))}
+              </div>
+            ) : campaignStats.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 text-center">
+                <p className="text-sm text-muted-foreground">No campaign data available</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {campaignStats.map((stat, index) => (
+                  <div key={index} className="flex items-center gap-4" data-testid={`campaign-stat-${index}`}>
+                    <div className="flex-1">
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <p className="text-sm font-medium">{stat.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {stat.accepted} / {stat.calls} ({stat.rate}%)
+                        </p>
+                      </div>
+                      <div className="h-2 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full bg-primary transition-all"
+                          style={{ width: `${stat.rate}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

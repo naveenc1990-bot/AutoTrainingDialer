@@ -1,0 +1,388 @@
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Plus, Play, Pause, Trash2, Edit2, Phone } from "lucide-react";
+import { useState } from "react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { insertCampaignSchema, type Campaign, type Contact } from "@shared/schema";
+import type { z } from "zod";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const formSchema = insertCampaignSchema.extend({
+  name: insertCampaignSchema.shape.name.min(1, "Name is required"),
+});
+
+type FormData = z.infer<typeof formSchema>;
+
+export default function Campaigns() {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [callDialogOpen, setCallDialogOpen] = useState(false);
+  const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
+  const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
+  const { toast } = useToast();
+
+  const { data: campaigns = [], isLoading } = useQuery<Campaign[]>({
+    queryKey: ["/api/campaigns"],
+  });
+
+  const { data: contacts = [] } = useQuery<Contact[]>({
+    queryKey: ["/api/contacts"],
+  });
+
+  const form = useForm<FormData>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      name: "",
+      description: "",
+      status: "draft",
+      ivrScript: "",
+    },
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (data: FormData) => {
+      return await apiRequest("POST", "/api/campaigns", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      setDialogOpen(false);
+      form.reset();
+      toast({
+        title: "Campaign created",
+        description: "Your campaign has been created successfully.",
+      });
+    },
+  });
+
+  const updateStatusMutation = useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: string }) => {
+      return await apiRequest("PATCH", `/api/campaigns/${id}/status`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      toast({
+        title: "Campaign updated",
+        description: "Campaign status has been updated.",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest("DELETE", `/api/campaigns/${id}`, undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      toast({
+        title: "Campaign deleted",
+        description: "Campaign has been removed.",
+      });
+    },
+  });
+
+  const initiateCallMutation = useMutation({
+    mutationFn: async ({ campaignId, contactId, phoneNumber }: { campaignId: string; contactId: string; phoneNumber: string }) => {
+      return await apiRequest("POST", "/api/calls/initiate", { campaignId, contactId, phoneNumber });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
+      setCallDialogOpen(false);
+      toast({
+        title: "Call initiated",
+        description: "The call has been started successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Call failed",
+        description: "Failed to initiate the call. Check your Twilio configuration.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: FormData) => {
+    createMutation.mutate(data);
+  };
+
+  const handleStatusToggle = (campaign: Campaign) => {
+    const newStatus = campaign.status === "active" ? "paused" : "active";
+    updateStatusMutation.mutate({ id: campaign.id, status: newStatus });
+  };
+
+  const handleInitiateCall = (campaign: Campaign) => {
+    setSelectedCampaign(campaign);
+    setCallDialogOpen(true);
+  };
+
+  const handleCallSubmit = (contactId: string) => {
+    if (!selectedCampaign) return;
+    
+    const contact = contacts.find(c => c.id === contactId);
+    if (!contact) return;
+
+    initiateCallMutation.mutate({
+      campaignId: selectedCampaign.id,
+      contactId: contact.id,
+      phoneNumber: contact.phoneNumber,
+    });
+  };
+
+  return (
+    <div className="flex-1 overflow-auto">
+      <div className="mx-auto max-w-7xl space-y-8 p-8">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Campaigns</h1>
+            <p className="text-sm text-muted-foreground">
+              Manage your IVR dialing campaigns
+            </p>
+          </div>
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+            <DialogTrigger asChild>
+              <Button data-testid="button-create-campaign">
+                <Plus className="mr-2 h-4 w-4" />
+                Create Campaign
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Create New Campaign</DialogTitle>
+                <DialogDescription>
+                  Set up a new IVR dialing campaign for your training scheduler
+                </DialogDescription>
+              </DialogHeader>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Campaign Name</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Q1 Training Outreach" {...field} data-testid="input-campaign-name" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="description"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Description</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Describe the purpose of this campaign..."
+                            className="resize-none"
+                            rows={3}
+                            {...field}
+                            value={field.value || ""}
+                            data-testid="input-campaign-description"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="ivrScript"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>IVR Script (Optional)</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Custom greeting message..."
+                            className="resize-none font-mono text-sm"
+                            rows={4}
+                            {...field}
+                            value={field.value || ""}
+                            data-testid="input-campaign-script"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="flex justify-end gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setDialogOpen(false)}
+                      data-testid="button-cancel"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={createMutation.isPending} data-testid="button-submit-campaign">
+                      {createMutation.isPending ? "Creating..." : "Create Campaign"}
+                    </Button>
+                  </div>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
+        </div>
+
+        {isLoading ? (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {[...Array(3)].map((_, i) => (
+              <Card key={i}>
+                <CardHeader>
+                  <div className="h-6 w-48 animate-pulse rounded bg-muted" />
+                  <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    <div className="h-4 w-full animate-pulse rounded bg-muted" />
+                    <div className="h-4 w-3/4 animate-pulse rounded bg-muted" />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : campaigns.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-16 text-center">
+              <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+                <Plus className="h-8 w-8 text-muted-foreground" />
+              </div>
+              <h3 className="mb-2 text-lg font-medium">No campaigns yet</h3>
+              <p className="mb-6 text-sm text-muted-foreground">
+                Create your first campaign to start dialing
+              </p>
+              <Button onClick={() => setDialogOpen(true)} data-testid="button-create-first-campaign">
+                <Plus className="mr-2 h-4 w-4" />
+                Create Your First Campaign
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {campaigns.map((campaign) => (
+              <Card key={campaign.id} data-testid={`campaign-card-${campaign.id}`}>
+                <CardHeader>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <CardTitle className="text-lg">{campaign.name}</CardTitle>
+                      <CardDescription className="mt-1">
+                        {campaign.description || "No description"}
+                      </CardDescription>
+                    </div>
+                    <Badge
+                      variant={
+                        campaign.status === "active"
+                          ? "default"
+                          : campaign.status === "paused"
+                          ? "secondary"
+                          : "outline"
+                      }
+                      data-testid={`status-${campaign.id}`}
+                    >
+                      {campaign.status}
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleStatusToggle(campaign)}
+                      disabled={updateStatusMutation.isPending}
+                      className="flex-1"
+                      data-testid={`button-toggle-${campaign.id}`}
+                    >
+                      {campaign.status === "active" ? (
+                        <>
+                          <Pause className="mr-2 h-4 w-4" />
+                          Pause
+                        </>
+                      ) : (
+                        <>
+                          <Play className="mr-2 h-4 w-4" />
+                          Start
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleInitiateCall(campaign)}
+                      className="flex-1"
+                      data-testid={`button-call-${campaign.id}`}
+                    >
+                      <Phone className="mr-2 h-4 w-4" />
+                      Call
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      disabled={deleteMutation.isPending}
+                      onClick={() => {
+                        if (confirm("Are you sure you want to delete this campaign?")) {
+                          deleteMutation.mutate(campaign.id);
+                        }
+                      }}
+                      data-testid={`button-delete-${campaign.id}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+
+        <Dialog open={callDialogOpen} onOpenChange={setCallDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Initiate Call</DialogTitle>
+              <DialogDescription>
+                Select a contact to call for campaign: {selectedCampaign?.name}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Select Contact</label>
+                <select
+                  id="contact-select"
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  data-testid="select-contact-call"
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      handleCallSubmit(e.target.value);
+                    }
+                  }}
+                >
+                  <option value="">Choose a contact...</option>
+                  {contacts.map((contact) => (
+                    <option key={contact.id} value={contact.id}>
+                      {contact.phoneNumber} {contact.name ? `(${contact.name})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {contacts.length === 0 && (
+                <p className="text-sm text-muted-foreground">
+                  No contacts available. Add contacts first.
+                </p>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+}

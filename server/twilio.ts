@@ -1,0 +1,71 @@
+import twilio from "twilio";
+
+const accountSid = process.env.TWILIO_ACCOUNT_SID;
+const authToken = process.env.TWILIO_AUTH_TOKEN;
+const phoneNumber = process.env.TWILIO_PHONE_NUMBER;
+
+if (!accountSid || !authToken || !phoneNumber) {
+  console.warn("Twilio credentials not configured. Voice and SMS features will not work.");
+}
+
+export const twilioClient = accountSid && authToken ? twilio(accountSid, authToken) : null;
+export const twilioPhoneNumber = phoneNumber;
+
+export async function makeCall(to: string, callbackUrl: string): Promise<string | null> {
+  if (!twilioClient || !twilioPhoneNumber) {
+    console.error("Twilio not configured");
+    return null;
+  }
+
+  try {
+    const statusCallbackUrl = callbackUrl.replace("/voice", "/status");
+    const call = await twilioClient.calls.create({
+      to,
+      from: twilioPhoneNumber,
+      url: callbackUrl,
+      statusCallback: statusCallbackUrl,
+      statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
+    });
+    return call.sid;
+  } catch (error) {
+    console.error("Error making call:", error);
+    return null;
+  }
+}
+
+export async function sendSMS(to: string, message: string): Promise<boolean> {
+  if (!twilioClient || !twilioPhoneNumber) {
+    console.error("Twilio not configured");
+    return false;
+  }
+
+  try {
+    await twilioClient.messages.create({
+      to,
+      from: twilioPhoneNumber,
+      body: message,
+    });
+    return true;
+  } catch (error) {
+    console.error("Error sending SMS:", error);
+    return false;
+  }
+}
+
+export function generateTwiML(message: string, gatherUrl?: string): string {
+  const VoiceResponse = twilio.twiml.VoiceResponse;
+  const twiml = new VoiceResponse();
+
+  if (gatherUrl) {
+    const gather = twiml.gather({
+      numDigits: 1,
+      action: gatherUrl,
+      method: "POST",
+    });
+    gather.say(message);
+  } else {
+    twiml.say(message);
+  }
+
+  return twiml.toString();
+}

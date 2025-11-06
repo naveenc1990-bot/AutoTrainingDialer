@@ -1,13 +1,480 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema } from "@shared/schema";
+import { makeCall, sendSMS, generateTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
+import { sendEmail, generateAppointmentEmail } from "./email";
+import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // put application routes here
-  // prefix all routes with /api
+  app.get("/api/config", async (req, res) => {
+    res.json({
+      twilioConfigured: Boolean(twilioClient && twilioPhoneNumber),
+      emailConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
+    });
+  });
+  app.get("/api/campaigns", async (req, res) => {
+    const campaigns = await storage.getCampaigns();
+    res.json(campaigns);
+  });
 
-  // use storage to perform CRUD operations on the storage interface
-  // e.g. storage.insertUser(user) or storage.getUserByUsername(username)
+  app.get("/api/campaigns/:id", async (req, res) => {
+    const campaign = await storage.getCampaign(req.params.id);
+    if (!campaign) {
+      return res.status(404).json({ error: "Campaign not found" });
+    }
+    res.json(campaign);
+  });
+
+  app.post("/api/campaigns", async (req, res) => {
+    try {
+      const data = insertCampaignSchema.parse(req.body);
+      const campaign = await storage.createCampaign(data);
+      res.status(201).json(campaign);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid campaign data" });
+    }
+  });
+
+  app.patch("/api/campaigns/:id/status", async (req, res) => {
+    try {
+      const { status } = req.body;
+      const campaign = await storage.updateCampaignStatus(req.params.id, status);
+      if (!campaign) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+      res.json(campaign);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid status update" });
+    }
+  });
+
+  app.delete("/api/campaigns/:id", async (req, res) => {
+    const deleted = await storage.deleteCampaign(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Campaign not found" });
+    }
+    res.status(204).send();
+  });
+
+  app.get("/api/contacts", async (req, res) => {
+    const contacts = await storage.getContacts();
+    res.json(contacts);
+  });
+
+  app.get("/api/contacts/:id", async (req, res) => {
+    const contact = await storage.getContact(req.params.id);
+    if (!contact) {
+      return res.status(404).json({ error: "Contact not found" });
+    }
+    res.json(contact);
+  });
+
+  app.post("/api/contacts", async (req, res) => {
+    try {
+      const data = insertContactSchema.parse(req.body);
+      const contact = await storage.createContact(data);
+      res.status(201).json(contact);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid contact data" });
+    }
+  });
+
+  app.post("/api/contacts/bulk", async (req, res) => {
+    try {
+      const { phoneNumbers } = req.body;
+      if (!Array.isArray(phoneNumbers)) {
+        return res.status(400).json({ error: "phoneNumbers must be an array" });
+      }
+      const contacts = await storage.createContactsBulk(phoneNumbers);
+      res.status(201).json({ count: contacts.length, contacts });
+    } catch (error) {
+      res.status(400).json({ error: "Invalid bulk data" });
+    }
+  });
+
+  app.delete("/api/contacts/:id", async (req, res) => {
+    const deleted = await storage.deleteContact(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Contact not found" });
+    }
+    res.status(204).send();
+  });
+
+  app.get("/api/call-logs", async (req, res) => {
+    const callLogs = await storage.getCallLogs();
+    res.json(callLogs);
+  });
+
+  app.get("/api/call-logs/:id", async (req, res) => {
+    const callLog = await storage.getCallLog(req.params.id);
+    if (!callLog) {
+      return res.status(404).json({ error: "Call log not found" });
+    }
+    res.json(callLog);
+  });
+
+  app.post("/api/call-logs", async (req, res) => {
+    try {
+      const data = insertCallLogSchema.parse(req.body);
+      const callLog = await storage.createCallLog(data);
+      res.status(201).json(callLog);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid call log data" });
+    }
+  });
+
+  app.get("/api/appointments", async (req, res) => {
+    const appointments = await storage.getAppointments();
+    res.json(appointments);
+  });
+
+  app.get("/api/appointments/:id", async (req, res) => {
+    const appointment = await storage.getAppointment(req.params.id);
+    if (!appointment) {
+      return res.status(404).json({ error: "Appointment not found" });
+    }
+    res.json(appointment);
+  });
+
+  app.post("/api/appointments", async (req, res) => {
+    try {
+      const data = insertAppointmentSchema.parse(req.body);
+      const appointment = await storage.createAppointment(data);
+      res.status(201).json(appointment);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid appointment data" });
+    }
+  });
+
+  app.get("/api/availability", async (req, res) => {
+    const slots = await storage.getAvailabilitySlots();
+    res.json(slots);
+  });
+
+  app.get("/api/availability/:id", async (req, res) => {
+    const slot = await storage.getAvailabilitySlot(req.params.id);
+    if (!slot) {
+      return res.status(404).json({ error: "Availability slot not found" });
+    }
+    res.json(slot);
+  });
+
+  app.post("/api/availability", async (req, res) => {
+    try {
+      const data = insertAvailabilitySlotSchema.parse(req.body);
+      const slot = await storage.createAvailabilitySlot(data);
+      res.status(201).json(slot);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid availability data" });
+    }
+  });
+
+  app.patch("/api/availability/:id", async (req, res) => {
+    try {
+      const slot = await storage.updateAvailabilitySlot(req.params.id, req.body);
+      if (!slot) {
+        return res.status(404).json({ error: "Availability slot not found" });
+      }
+      res.json(slot);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid update data" });
+    }
+  });
+
+  app.delete("/api/availability/:id", async (req, res) => {
+    const deleted = await storage.deleteAvailabilitySlot(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ error: "Availability slot not found" });
+    }
+    res.status(204).send();
+  });
+
+  app.post("/api/calls/initiate", async (req, res) => {
+    try {
+      const { campaignId, contactId, phoneNumber } = req.body;
+      
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const host = req.get("host");
+      const baseUrl = `${protocol}://${host}`;
+      const callbackUrl = `${baseUrl}/api/twilio/voice`;
+      
+      const callSid = await makeCall(phoneNumber, callbackUrl);
+      
+      if (!callSid) {
+        return res.status(500).json({ error: "Failed to initiate call" });
+      }
+
+      const callLog = await storage.createCallLog({
+        campaignId,
+        contactId,
+        phoneNumber,
+        status: "initiated",
+        callSid,
+        duration: null,
+        ivrPath: null,
+        outcome: null,
+        endedAt: null,
+      });
+
+      res.status(201).json(callLog);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid call initiation request" });
+    }
+  });
+
+  app.post("/api/twilio/voice", async (req, res) => {
+    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
+    
+    const twiml = generateTwiML(
+      "Hello, do you need training? Press 1 for Yes, Press 2 for No.",
+      gatherUrl
+    );
+    
+    res.type("text/xml");
+    res.send(twiml);
+  });
+
+  app.post("/api/twilio/gather-initial", async (req, res) => {
+    const digit = req.body.Digits;
+    const callSid = req.body.CallSid;
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+
+    if (digit === "1") {
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { ivrPath: "interested" });
+      }
+
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
+      
+      const twiml = generateTwiML(
+        "Please select your preferred day. Press 1 for Monday, Press 2 for Tuesday, Press 3 for Wednesday, Press 4 for Thursday, Press 5 for Friday.",
+        gatherUrl
+      );
+      
+      res.type("text/xml");
+      res.send(twiml);
+    } else if (digit === "2") {
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { 
+          ivrPath: "not-interested",
+          outcome: "declined"
+        });
+      }
+
+      const twiml = generateTwiML("Thank you for your time. Goodbye.");
+      
+      res.type("text/xml");
+      res.send(twiml);
+    } else {
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
+      
+      const twiml = generateTwiML(
+        "Invalid selection. Please press 1 for Yes or 2 for No.",
+        gatherUrl
+      );
+      
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
+  app.post("/api/twilio/gather-date", async (req, res) => {
+    const digit = req.body.Digits;
+    const callSid = req.body.CallSid;
+
+    const dayMap: Record<string, number> = {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+    };
+
+    const dayNameMap: Record<string, string> = {
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+    };
+
+    if (!dayMap[digit]) {
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
+      
+      const twiml = generateTwiML(
+        "Invalid selection. Please press a number between 1 and 5.",
+        gatherUrl
+      );
+      
+      res.type("text/xml");
+      res.send(twiml);
+      return;
+    }
+
+    const dayOfWeek = dayMap[digit];
+    const availableSlots = await storage.getAvailableSlots(dayOfWeek);
+
+    if (availableSlots.length === 0) {
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
+      
+      const twiml = generateTwiML(
+        "Sorry, no slots available for that day. Please choose another day.",
+        gatherUrl
+      );
+      
+      res.type("text/xml");
+      res.send(twiml);
+      return;
+    }
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+    if (callLog) {
+      await storage.updateCallLog(callLog.id, { 
+        ivrPath: `interested > ${dayNameMap[digit]}`
+      });
+    }
+
+    let message = `Great! We have the following slots available on ${dayNameMap[digit]}. `;
+    availableSlots.slice(0, 3).forEach((slot, index) => {
+      message += `Press ${index + 1} for ${slot.startTime} to ${slot.endTime}. `;
+    });
+
+    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    const gatherUrl = `${baseUrl}/api/twilio/gather-slot?day=${digit}`;
+    
+    const twiml = generateTwiML(message, gatherUrl);
+    
+    res.type("text/xml");
+    res.send(twiml);
+  });
+
+  app.post("/api/twilio/gather-slot", async (req, res) => {
+    const digit = req.body.Digits;
+    const callSid = req.body.CallSid;
+    const phoneNumber = req.body.From;
+    const dayDigit = req.query.day as string;
+
+    const dayMap: Record<string, number> = {
+      "1": 1,
+      "2": 2,
+      "3": 3,
+      "4": 4,
+      "5": 5,
+    };
+
+    const dayNameMap: Record<string, string> = {
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+    };
+
+    const dayOfWeek = dayMap[dayDigit];
+    const availableSlots = await storage.getAvailableSlots(dayOfWeek);
+    const slotIndex = parseInt(digit) - 1;
+
+    if (slotIndex < 0 || slotIndex >= availableSlots.length) {
+      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/gather-slot?day=${dayDigit}`;
+      
+      const twiml = generateTwiML(
+        "Invalid selection. Please try again.",
+        gatherUrl
+      );
+      
+      res.type("text/xml");
+      res.send(twiml);
+      return;
+    }
+
+    const selectedSlot = availableSlots[slotIndex];
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+
+    if (callLog) {
+      const appointment = await storage.createAppointment({
+        callLogId: callLog.id,
+        contactId: callLog.contactId,
+        phoneNumber: phoneNumber,
+        name: null,
+        date: dayNameMap[dayDigit],
+        timeSlot: `${selectedSlot.startTime} - ${selectedSlot.endTime}`,
+        status: "scheduled",
+        confirmationSent: false,
+      });
+
+      await storage.updateAvailabilitySlot(selectedSlot.id, {
+        currentBookings: selectedSlot.currentBookings + 1,
+      });
+
+      await storage.updateCallLog(callLog.id, { 
+        outcome: "accepted",
+        ivrPath: `interested > ${dayNameMap[dayDigit]} > ${selectedSlot.startTime}`
+      });
+
+      const smsMessage = `Training confirmed for ${dayNameMap[dayDigit]} at ${selectedSlot.startTime}. We'll see you then!`;
+      const smsSent = await sendSMS(phoneNumber, smsMessage);
+
+      const contact = await storage.getContact(callLog.contactId);
+      if (contact && contact.email) {
+        const { subject, html } = generateAppointmentEmail(
+          phoneNumber,
+          dayNameMap[dayDigit],
+          `${selectedSlot.startTime} - ${selectedSlot.endTime}`
+        );
+        await sendEmail(contact.email, subject, html);
+      }
+
+      if (smsSent) {
+        await storage.updateAppointment(appointment.id, { confirmationSent: true });
+      }
+    }
+
+    const twiml = generateTwiML(
+      "Great! Your training session has been scheduled. You will receive a confirmation via SMS and email. Thank you!"
+    );
+    
+    res.type("text/xml");
+    res.send(twiml);
+  });
+
+  app.post("/api/twilio/status", async (req, res) => {
+    const callSid = req.body.CallSid;
+    const callStatus = req.body.CallStatus;
+    const callDuration = req.body.CallDuration;
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+
+    if (callLog) {
+      const updates: any = { status: callStatus };
+
+      if (callStatus === "completed") {
+        updates.endedAt = new Date();
+        if (callDuration) {
+          updates.duration = parseInt(callDuration);
+        }
+        if (!callLog.outcome) {
+          updates.outcome = "no-answer";
+        }
+      }
+
+      await storage.updateCallLog(callLog.id, updates);
+    }
+
+    res.status(200).send();
+  });
 
   const httpServer = createServer(app);
 
