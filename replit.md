@@ -1,0 +1,103 @@
+# IVR Dialer & Training Scheduler
+
+## Overview
+
+An automated IVR (Interactive Voice Response) dialer system designed for scheduling training appointments. The application enables users to create call campaigns, manage contact lists, execute automated voice calls with intelligent menu navigation, and schedule appointments through an integrated calendar system. The system provides real-time call monitoring, comprehensive reporting, and automated confirmations via SMS and email.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+### Frontend Architecture
+
+**Framework & Build System**
+- React 18 with TypeScript for type-safe component development
+- Vite as the build tool and development server with HMR (Hot Module Replacement)
+- Wouter for lightweight client-side routing
+- Single-page application (SPA) architecture with code splitting
+
+**UI Component System**
+- shadcn/ui component library built on Radix UI primitives
+- Tailwind CSS with custom design tokens following a utility-first approach
+- Design system inspired by Linear with dashboard-first optimization
+- Custom CSS variables for theming with light/dark mode support
+- Typography: Inter for UI text, JetBrains Mono for monospaced data (phone numbers, timestamps)
+- Consistent spacing system using Tailwind units (2, 4, 6, 8, 12, 16)
+
+**State Management**
+- TanStack Query (React Query) for server state management and caching
+- Query invalidation patterns for real-time data synchronization
+- Optimistic updates disabled (staleTime: Infinity) for data consistency
+- Local React state for UI-specific interactions
+
+**Design Patterns**
+- Compound component pattern for complex UI elements (forms, dialogs, sidebars)
+- Custom hooks for shared logic (useToast, useIsMobile, useFormField)
+- Form validation using react-hook-form with Zod schema resolvers
+- Responsive design with mobile-first approach and adaptive layouts
+
+### Backend Architecture
+
+**Server Framework**
+- Express.js with TypeScript running on Node.js
+- ESM (ES Modules) for modern JavaScript module system
+- RESTful API design with JSON request/response format
+- Request logging middleware with response capture and truncation
+
+**Data Layer**
+- Drizzle ORM for type-safe database interactions
+- PostgreSQL as the primary database (configured via Neon serverless)
+- In-memory fallback storage implementation for development/testing
+- Schema-first design with Zod validation derived from Drizzle schemas
+
+**Database Schema Design**
+- **Campaigns**: Core entity for organizing outbound calling efforts
+- **Contacts**: Phone number registry with validation status and campaign association
+- **Call Logs**: Comprehensive call history with IVR path tracking and outcomes
+- **Appointments**: Scheduled training sessions with confirmation status
+- **Availability Slots**: Weekly recurring time slots for appointment scheduling
+
+**API Architecture**
+- Resource-based endpoints following REST conventions
+- Standardized error handling with appropriate HTTP status codes
+- CRUD operations for all primary entities
+- Webhook endpoints for external service callbacks (Twilio)
+
+### External Dependencies
+
+**Twilio Integration**
+- Voice API for outbound calling capabilities
+- TwiML generation for dynamic IVR script execution
+- SMS API for appointment confirmations and notifications
+- Status callback webhooks for real-time call status updates
+- Call recording and duration tracking
+
+**Email Service**
+- Nodemailer for SMTP-based email delivery
+- Configurable SMTP settings (Gmail by default, port 587)
+- HTML email templates for appointment confirmations
+- Graceful degradation when credentials are not configured
+
+**Session Management**
+- connect-pg-simple for PostgreSQL-backed session storage
+- Session data persisted to database for reliability
+- Cookie-based session identification
+
+**Development Tools**
+- Replit-specific plugins for development banner and error overlay
+- Cartographer plugin for enhanced development experience
+- Runtime error modal for better debugging
+
+**UI Libraries & Charts**
+- Recharts for data visualization (bar charts, pie charts)
+- date-fns for date manipulation and formatting
+- Radix UI for accessible, unstyled component primitives
+- cmdk for command palette functionality
+- Lucide React for consistent iconography
+
+**Configuration**
+- Environment variables for sensitive credentials (DATABASE_URL, Twilio keys, email credentials)
+- Feature detection API endpoint to verify integration status
+- Drizzle Kit for database migrations and schema management
