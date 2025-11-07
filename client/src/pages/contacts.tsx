@@ -239,14 +239,13 @@ export default function Contacts() {
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>Campaign (Optional)</FormLabel>
-                          <Select onValueChange={field.onChange} value={field.value || ""}>
+                          <Select onValueChange={field.onChange} value={field.value || undefined}>
                             <FormControl>
                               <SelectTrigger data-testid="select-campaign">
-                                <SelectValue placeholder="Select a campaign" />
+                                <SelectValue placeholder="No campaign selected" />
                               </SelectTrigger>
                             </FormControl>
                             <SelectContent>
-                              <SelectItem value="">No campaign</SelectItem>
                               {campaigns.map((campaign) => (
                                 <SelectItem key={campaign.id} value={campaign.id}>
                                   {campaign.name}
