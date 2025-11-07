@@ -238,13 +238,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.post("/api/twilio/voice", async (req, res) => {
+    const callSid = req.body.CallSid;
     const baseUrl = `${req.protocol}://${req.get("host")}`;
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
-    const twiml = generateTwiML(
-      "Hello, do you need training? Press 1 for Yes, Press 2 for No.",
-      gatherUrl
-    );
+    let message = "Hello, do you need training? Press 1 for Yes, Press 2 for No.";
+    
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+    
+    if (callLog) {
+      const campaign = await storage.getCampaign(callLog.campaignId);
+      if (campaign && campaign.ivrScript && campaign.ivrScript.trim()) {
+        message = campaign.ivrScript;
+      }
+    }
+    
+    const twiml = generateTwiML(message, gatherUrl);
     
     res.type("text/xml");
     res.send(twiml);
