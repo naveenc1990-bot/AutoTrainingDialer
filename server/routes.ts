@@ -261,23 +261,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.post("/api/twilio/gather-initial", async (req, res) => {
-    const digit = req.body.Digits;
-    const callSid = req.body.CallSid;
-    const phoneNumber = req.body.From;
+    try {
+      const digit = req.body.Digits;
+      const callSid = req.body.CallSid;
+      const phoneNumber = req.body.From;
 
-    const callLogs = await storage.getCallLogs();
-    const callLog = callLogs.find(log => log.callSid === callSid);
+      console.log(`[IVR] Received digit: ${digit} from ${phoneNumber} (Call SID: ${callSid})`);
 
-    if (digit === "1") {
-      const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
-      const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
-      
-      let smsSent = false;
-      try {
-        smsSent = await sendSMS(phoneNumber, smsMessage);
-      } catch (error) {
-        console.error("Failed to send SMS:", error);
-      }
+      const callLogs = await storage.getCallLogs();
+      const callLog = callLogs.find(log => log.callSid === callSid);
+
+      if (digit === "1") {
+        const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
+        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
+        
+        console.log(`[IVR] Attempting to send SMS to ${phoneNumber}`);
+        let smsSent = false;
+        try {
+          smsSent = await sendSMS(phoneNumber, smsMessage);
+          console.log(`[IVR] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+        } catch (error) {
+          console.error("[IVR] Failed to send SMS:", error);
+        }
 
       if (callLog) {
         await storage.updateCallLog(callLog.id, { 
@@ -332,9 +337,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         gatherUrl
       );
       
+        res.type("text/xml");
+        res.send(twiml);
+      }
+    } catch (error) {
+      console.error("[IVR] Error in gather-initial handler:", error);
+      const errorTwiml = generateTwiML("We're sorry, an application error occurred. Please try again later. Goodbye.");
       res.type("text/xml");
-      res.send(twiml);
+      res.send(errorTwiml);
     }
+  });
+
+  app.get("/api/twilio/gather-initial", async (req, res) => {
+    console.log("[IVR] GET request to gather-initial (timeout case)");
+    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
+    
+    const twiml = generateTwiML(
+      "We didn't receive your selection. Please press 1 to receive training, press 2 if you do not want training, or press 3 if you do not wish to receive calls again.",
+      gatherUrl
+    );
+    
+    res.type("text/xml");
+    res.send(twiml);
   });
 
   app.post("/api/twilio/gather-date", async (req, res) => {

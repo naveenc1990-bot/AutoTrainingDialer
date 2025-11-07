@@ -32,7 +32,7 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
       recordingStatusCallback: recordingStatusCallbackUrl,
       recordingStatusCallbackEvent: ["completed"],
       machineDetection: "DetectMessageEnd",
-      asyncAmd: true,
+      asyncAmd: "true",
       asyncAmdStatusCallback: amdCallbackUrl,
       asyncAmdStatusCallbackMethod: "POST",
     });
