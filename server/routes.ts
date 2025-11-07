@@ -264,6 +264,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/twilio/gather-initial", async (req, res) => {
     try {
+      console.log("[IVR] POST request received to gather-initial");
+      console.log("[IVR] Full request body:", JSON.stringify(req.body, null, 2));
+      
       const digitInput = req.body.Digits;
       const speechResult = req.body.SpeechResult;
       const callSid = req.body.CallSid;

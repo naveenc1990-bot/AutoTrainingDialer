@@ -70,6 +70,7 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
     const gather = twiml.gather({
       input: ["dtmf", "speech"],
       action: gatherUrl,
+      method: "POST",
       timeout: 5,
       speechTimeout: "auto",
       hints: "one, two, three, 1, 2, 3",
