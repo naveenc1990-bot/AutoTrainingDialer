@@ -24,9 +24,9 @@ type FormData = z.infer<typeof formSchema>;
 
 export default function Campaigns() {
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [callDialogOpen, setCallDialogOpen] = useState(false);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
-  const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
   const { toast } = useToast();
 
   const { data: campaigns = [], isLoading } = useQuery<Campaign[]>({
@@ -59,6 +59,22 @@ export default function Campaigns() {
       toast({
         title: "Campaign created",
         description: "Your campaign has been created successfully.",
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: FormData }) => {
+      return await apiRequest("PATCH", `/api/campaigns/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      setEditDialogOpen(false);
+      setSelectedCampaign(null);
+      form.reset();
+      toast({
+        title: "Campaign updated",
+        description: "Your campaign has been updated successfully.",
       });
     },
   });
@@ -111,7 +127,29 @@ export default function Campaigns() {
   });
 
   const onSubmit = (data: FormData) => {
-    createMutation.mutate(data);
+    if (selectedCampaign) {
+      updateMutation.mutate({ id: selectedCampaign.id, data });
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+
+  const handleEdit = (campaign: Campaign) => {
+    setSelectedCampaign(campaign);
+    form.reset({
+      name: campaign.name,
+      description: campaign.description || "",
+      status: campaign.status,
+      ivrScript: campaign.ivrScript || "",
+      voicemailMessage: campaign.voicemailMessage || "",
+    });
+    setEditDialogOpen(true);
+  };
+
+  const handleCloseEditDialog = () => {
+    setEditDialogOpen(false);
+    setSelectedCampaign(null);
+    form.reset();
   };
 
   const handleStatusToggle = (campaign: Campaign) => {
@@ -253,6 +291,107 @@ export default function Campaigns() {
               </Form>
             </DialogContent>
           </Dialog>
+
+          <Dialog open={editDialogOpen} onOpenChange={handleCloseEditDialog}>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Edit Campaign</DialogTitle>
+                <DialogDescription>
+                  Update your IVR dialing campaign settings
+                </DialogDescription>
+              </DialogHeader>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Campaign Name</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Q1 Training Outreach" {...field} data-testid="input-edit-campaign-name" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="description"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Description</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Describe the purpose of this campaign..."
+                            className="resize-none"
+                            rows={3}
+                            {...field}
+                            value={field.value || ""}
+                            data-testid="input-edit-campaign-description"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="ivrScript"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>IVR Script</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Custom greeting message..."
+                            className="resize-none font-mono text-sm"
+                            rows={4}
+                            {...field}
+                            value={field.value || ""}
+                            data-testid="input-edit-campaign-script"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="voicemailMessage"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Voicemail Message</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Message to leave when voicemail is detected..."
+                            className="resize-none font-mono text-sm"
+                            rows={3}
+                            {...field}
+                            value={field.value || ""}
+                            data-testid="input-edit-voicemail-message"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="flex justify-end gap-3">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={handleCloseEditDialog}
+                      data-testid="button-cancel-edit"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={updateMutation.isPending} data-testid="button-submit-edit-campaign">
+                      {updateMutation.isPending ? "Updating..." : "Update Campaign"}
+                    </Button>
+                  </div>
+                </form>
+              </Form>
+            </DialogContent>
+          </Dialog>
         </div>
 
         {isLoading ? (
@@ -345,6 +484,14 @@ export default function Campaigns() {
                     >
                       <Phone className="mr-2 h-4 w-4" />
                       Call
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleEdit(campaign)}
+                      data-testid={`button-edit-${campaign.id}`}
+                    >
+                      <Edit2 className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="outline"

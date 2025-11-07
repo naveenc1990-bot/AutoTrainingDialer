@@ -50,6 +50,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.patch("/api/campaigns/:id", async (req, res) => {
+    try {
+      const data = insertCampaignSchema.partial().parse(req.body);
+      const campaign = await storage.updateCampaign(req.params.id, data);
+      if (!campaign) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+      res.json(campaign);
+    } catch (error) {
+      res.status(400).json({ error: "Invalid campaign data" });
+    }
+  });
+
   app.delete("/api/campaigns/:id", async (req, res) => {
     const deleted = await storage.deleteCampaign(req.params.id);
     if (!deleted) {

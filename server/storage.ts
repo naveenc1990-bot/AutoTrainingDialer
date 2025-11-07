@@ -22,6 +22,7 @@ export interface IStorage {
   getCampaigns(): Promise<Campaign[]>;
   getCampaign(id: string): Promise<Campaign | undefined>;
   createCampaign(campaign: InsertCampaign): Promise<Campaign>;
+  updateCampaign(id: string, updates: Partial<InsertCampaign>): Promise<Campaign | undefined>;
   updateCampaignStatus(id: string, status: string): Promise<Campaign | undefined>;
   deleteCampaign(id: string): Promise<boolean>;
 
@@ -63,6 +64,15 @@ export class DatabaseStorage implements IStorage {
 
   async createCampaign(insertCampaign: InsertCampaign): Promise<Campaign> {
     const result = await db.insert(campaigns).values(insertCampaign).returning();
+    return result[0];
+  }
+
+  async updateCampaign(id: string, updates: Partial<InsertCampaign>): Promise<Campaign | undefined> {
+    const result = await db
+      .update(campaigns)
+      .set(updates)
+      .where(eq(campaigns.id, id))
+      .returning();
     return result[0];
   }
 
