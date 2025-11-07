@@ -522,9 +522,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (twilioClient && recordingStatus === "completed") {
         try {
           await twilioClient
-            .recordings(recordingSid)
             .transcriptions
-            .create();
+            .create({
+              recordingSid: recordingSid
+            });
         } catch (error) {
           console.error("Error requesting transcription:", error);
         }
