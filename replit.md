@@ -20,6 +20,8 @@ Preferred communication style: Simple, everyday language.
 
 **Voicemail Detection** - Integrated Twilio Answering Machine Detection (AMD) with DetectMessageEnd mode for accurate voicemail detection. When voicemail detected, system automatically leaves configurable voicemail message from campaign settings. AMD status (human/machine/unknown/fax) tracked in call logs and displayed with status badges in UI.
 
+**Advanced Reporting & Analytics** - Comprehensive analytics dashboard with interactive data filtering and export capabilities. Features include: date range filtering (7d/30d/90d/all time), campaign-specific drill-down, real-time metrics (total calls, acceptance rates, outcomes distribution), data visualizations (pie charts for call outcomes, bar charts for daily volume, campaign performance progress bars), and CSV export functionality for both call logs and appointments with timestamped filenames.
+
 ## System Architecture
 
 ### Frontend Architecture
