@@ -263,21 +263,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/twilio/gather-initial", async (req, res) => {
     const digit = req.body.Digits;
     const callSid = req.body.CallSid;
+    const phoneNumber = req.body.From;
 
     const callLogs = await storage.getCallLogs();
     const callLog = callLogs.find(log => log.callSid === callSid);
 
     if (digit === "1") {
       if (callLog) {
-        await storage.updateCallLog(callLog.id, { ivrPath: "interested" });
+        await storage.updateCallLog(callLog.id, { 
+          ivrPath: "interested",
+          outcome: "accepted"
+        });
       }
 
-      const baseUrl = `${req.protocol}://${req.get("host")}`;
-      const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
+      const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
+      const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
       
+      await sendSMS(phoneNumber, smsMessage);
+
       const twiml = generateTwiML(
-        "Please select your preferred day. Press 1 for Monday, Press 2 for Tuesday, Press 3 for Wednesday, Press 4 for Thursday, Press 5 for Friday.",
-        gatherUrl
+        "Thank you! You will receive a text message shortly with a link to book your training slot at your convenience. We look forward to training you. Goodbye!"
       );
       
       res.type("text/xml");
@@ -294,12 +299,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.type("text/xml");
       res.send(twiml);
+    } else if (digit === "3") {
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { 
+          ivrPath: "do-not-call",
+          outcome: "do-not-call"
+        });
+        
+        const contact = await storage.getContact(callLog.contactId);
+        if (contact) {
+          await storage.updateContact(contact.id, { doNotCall: true });
+        }
+      }
+
+      const twiml = generateTwiML("We understand. You will not receive any more calls from us. Goodbye.");
+      
+      res.type("text/xml");
+      res.send(twiml);
     } else {
       const baseUrl = `${req.protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
       
       const twiml = generateTwiML(
-        "Invalid selection. Please press 1 for Yes or 2 for No.",
+        "Invalid selection. Please press 1 to receive training, press 2 if you do not want training, or press 3 if you do not wish to receive calls again.",
         gatherUrl
       );
       
@@ -519,17 +541,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         recordingStatus: recordingStatus || "completed",
       });
 
-      if (twilioClient && recordingStatus === "completed") {
-        try {
-          await twilioClient
-            .transcriptions
-            .create({
-              recordingSid: recordingSid
-            });
-        } catch (error) {
-          console.error("Error requesting transcription:", error);
-        }
-      }
     }
 
     res.status(200).send();

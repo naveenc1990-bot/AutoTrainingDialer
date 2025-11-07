@@ -21,6 +21,7 @@ export const contacts = pgTable("contacts", {
   campaignId: varchar("campaign_id"),
   status: text("status").notNull().default("pending"),
   validationStatus: text("validation_status").notNull().default("valid"),
+  doNotCall: boolean("do_not_call").notNull().default(false),
   addedAt: timestamp("added_at").notNull().defaultNow(),
 });
 

@@ -31,6 +31,7 @@ export interface IStorage {
   getContactsByCampaign(campaignId: string): Promise<Contact[]>;
   createContact(contact: InsertContact): Promise<Contact>;
   createContactsBulk(phoneNumbers: string[]): Promise<Contact[]>;
+  updateContact(id: string, updates: Partial<Contact>): Promise<Contact | undefined>;
   deleteContact(id: string): Promise<boolean>;
 
   getCallLogs(): Promise<CallLog[]>;
@@ -119,6 +120,15 @@ export class DatabaseStorage implements IStorage {
     }));
     const result = await db.insert(contacts).values(contactsData).returning();
     return result;
+  }
+
+  async updateContact(id: string, updates: Partial<Contact>): Promise<Contact | undefined> {
+    const result = await db
+      .update(contacts)
+      .set(updates)
+      .where(eq(contacts.id, id))
+      .returning();
+    return result[0];
   }
 
   async deleteContact(id: string): Promise<boolean> {
