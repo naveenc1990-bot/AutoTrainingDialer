@@ -476,6 +476,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.status(200).send();
   });
 
+  app.post("/api/twilio/recording", async (req, res) => {
+    const callSid = req.body.CallSid;
+    const recordingSid = req.body.RecordingSid;
+    const recordingUrl = req.body.RecordingUrl;
+    const recordingStatus = req.body.RecordingStatus;
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+
+    if (callLog && recordingUrl && recordingSid) {
+      const fullRecordingUrl = recordingUrl.endsWith('.mp3') 
+        ? recordingUrl
+        : `${recordingUrl}.mp3`;
+      
+      await storage.updateCallLog(callLog.id, {
+        recordingUrl: fullRecordingUrl,
+        recordingStatus: recordingStatus || "completed",
+      });
+
+      if (twilioClient && recordingStatus === "completed") {
+        try {
+          await twilioClient
+            .recordings(recordingSid)
+            .transcriptions
+            .create();
+        } catch (error) {
+          console.error("Error requesting transcription:", error);
+        }
+      }
+    }
+
+    res.status(200).send();
+  });
+
+  app.post("/api/twilio/transcription", async (req, res) => {
+    const callSid = req.body.CallSid;
+    const transcriptionText = req.body.TranscriptionText;
+    const transcriptionStatus = req.body.TranscriptionStatus;
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+
+    if (callLog && transcriptionText) {
+      await storage.updateCallLog(callLog.id, {
+        transcriptionText,
+        transcriptionStatus: transcriptionStatus || "completed",
+      });
+    }
+
+    res.status(200).send();
+  });
+
   const httpServer = createServer(app);
 
   return httpServer;

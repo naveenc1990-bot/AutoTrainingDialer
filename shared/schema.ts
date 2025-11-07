@@ -33,6 +33,10 @@ export const callLogs = pgTable("call_logs", {
   duration: integer("duration"),
   ivrPath: text("ivr_path"),
   outcome: text("outcome"),
+  recordingUrl: text("recording_url"),
+  recordingStatus: text("recording_status"),
+  transcriptionText: text("transcription_text"),
+  transcriptionStatus: text("transcription_status"),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   endedAt: timestamp("ended_at"),
 });

@@ -19,12 +19,17 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
 
   try {
     const statusCallbackUrl = callbackUrl.replace("/voice", "/status");
+    const recordingStatusCallbackUrl = callbackUrl.replace("/voice", "/recording");
+    
     const call = await twilioClient.calls.create({
       to,
       from: twilioPhoneNumber,
       url: callbackUrl,
       statusCallback: statusCallbackUrl,
       statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
+      record: true,
+      recordingStatusCallback: recordingStatusCallbackUrl,
+      recordingStatusCallbackEvent: ["completed"],
     });
     return call.sid;
   } catch (error) {

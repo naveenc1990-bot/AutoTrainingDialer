@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Phone, CheckCircle, XCircle, Clock } from "lucide-react";
+import { Phone, CheckCircle, XCircle, Clock, Mic, FileText } from "lucide-react";
 import type { CallLog } from "@shared/schema";
 import { Input } from "@/components/ui/input";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
 export default function CallLogs() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -141,6 +143,54 @@ export default function CallLogs() {
                         <p className="text-xs text-muted-foreground">
                           IVR Path: {log.ivrPath}
                         </p>
+                      )}
+                      
+                      {(log.recordingUrl || log.transcriptionText) && (
+                        <Collapsible className="mt-3">
+                          <CollapsibleTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-7 gap-2 px-2 text-xs">
+                              {log.recordingUrl && <Mic className="h-3 w-3" />}
+                              {log.transcriptionText && <FileText className="h-3 w-3" />}
+                              View Recording & Transcript
+                            </Button>
+                          </CollapsibleTrigger>
+                          <CollapsibleContent className="mt-2 space-y-2">
+                            {log.recordingUrl && (
+                              <div className="rounded-md border bg-muted/30 p-3">
+                                <div className="mb-2 flex items-center gap-2">
+                                  <Mic className="h-4 w-4 text-muted-foreground" />
+                                  <span className="text-xs font-medium">Call Recording</span>
+                                  {log.recordingStatus && (
+                                    <Badge variant="outline" className="text-xs">
+                                      {log.recordingStatus}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <audio controls className="w-full h-8" data-testid={`audio-${log.id}`}>
+                                  <source src={log.recordingUrl} type="audio/mpeg" />
+                                  Your browser does not support audio playback.
+                                </audio>
+                              </div>
+                            )}
+                            
+                            {log.transcriptionText && (
+                              <div className="rounded-md border bg-muted/30 p-3">
+                                <div className="mb-2 flex items-center gap-2">
+                                  <FileText className="h-4 w-4 text-muted-foreground" />
+                                  <span className="text-xs font-medium">Transcript</span>
+                                  {log.transcriptionStatus && (
+                                    <Badge variant="outline" className="text-xs">
+                                      {log.transcriptionStatus}
+                                    </Badge>
+                                  )}
+                                </div>
+                                <p className="text-xs leading-relaxed text-muted-foreground" data-testid={`transcript-${log.id}`}>
+                                  {log.transcriptionText}
+                                </p>
+                              </div>
+                            )}
+                          </CollapsibleContent>
+                        </Collapsible>
                       )}
                     </div>
                   </div>

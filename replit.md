@@ -8,6 +8,14 @@ An automated IVR (Interactive Voice Response) dialer system designed for schedul
 
 Preferred communication style: Simple, everyday language.
 
+## Pending Integrations
+
+**Microsoft Outlook Calendar** - User prefers Outlook over Google Calendar for calendar integration. Integration requires user to complete Replit Outlook connector authorization flow (connector:ccfg_outlook_01K4BBCKRJKP82N3PYQPZQ6DAK). Once authorized, will enable real-time calendar sync and automatic event creation for scheduled appointments.
+
+## Recent Updates (November 2025)
+
+**Database Migration Complete** - Successfully migrated from in-memory storage to PostgreSQL with Drizzle ORM. All data now persists across server restarts using node-postgres driver for compatibility with Replit environment.
+
 ## System Architecture
 
 ### Frontend Architecture
