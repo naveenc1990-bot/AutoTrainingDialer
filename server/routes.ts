@@ -271,9 +271,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const digitInput = req.body.Digits;
       const speechResult = req.body.SpeechResult;
       const callSid = req.body.CallSid;
-      const phoneNumber = req.body.From;
+      const phoneNumber = req.body.To;
 
-      console.log(`[IVR] Received - Digits: ${digitInput}, Speech: ${speechResult}, from ${phoneNumber} (Call SID: ${callSid})`);
+      console.log(`[IVR] Received - Digits: ${digitInput}, Speech: ${speechResult}, to ${phoneNumber} (Call SID: ${callSid})`);
 
       // Map speech to digit
       let digit = digitInput;
