@@ -9,8 +9,14 @@ import {
   type InsertAppointment,
   type AvailabilitySlot,
   type InsertAvailabilitySlot,
+  campaigns,
+  contacts,
+  callLogs,
+  appointments,
+  availabilitySlots,
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { db } from "../db";
+import { eq, and, lt } from "drizzle-orm";
 
 export interface IStorage {
   getCampaigns(): Promise<Campaign[]>;
@@ -45,201 +51,165 @@ export interface IStorage {
   deleteAvailabilitySlot(id: string): Promise<boolean>;
 }
 
-export class MemStorage implements IStorage {
-  private campaigns: Map<string, Campaign>;
-  private contacts: Map<string, Contact>;
-  private callLogs: Map<string, CallLog>;
-  private appointments: Map<string, Appointment>;
-  private availabilitySlots: Map<string, AvailabilitySlot>;
-
-  constructor() {
-    this.campaigns = new Map();
-    this.contacts = new Map();
-    this.callLogs = new Map();
-    this.appointments = new Map();
-    this.availabilitySlots = new Map();
-  }
-
+export class DatabaseStorage implements IStorage {
   async getCampaigns(): Promise<Campaign[]> {
-    return Array.from(this.campaigns.values());
+    return await db.select().from(campaigns);
   }
 
   async getCampaign(id: string): Promise<Campaign | undefined> {
-    return this.campaigns.get(id);
+    const result = await db.select().from(campaigns).where(eq(campaigns.id, id));
+    return result[0];
   }
 
   async createCampaign(insertCampaign: InsertCampaign): Promise<Campaign> {
-    const id = randomUUID();
-    const campaign: Campaign = {
-      ...insertCampaign,
-      id,
-      createdAt: new Date(),
-    };
-    this.campaigns.set(id, campaign);
-    return campaign;
+    const result = await db.insert(campaigns).values(insertCampaign).returning();
+    return result[0];
   }
 
   async updateCampaignStatus(id: string, status: string): Promise<Campaign | undefined> {
-    const campaign = this.campaigns.get(id);
-    if (!campaign) return undefined;
-    
-    const updated = { ...campaign, status };
-    this.campaigns.set(id, updated);
-    return updated;
+    const result = await db
+      .update(campaigns)
+      .set({ status })
+      .where(eq(campaigns.id, id))
+      .returning();
+    return result[0];
   }
 
   async deleteCampaign(id: string): Promise<boolean> {
-    return this.campaigns.delete(id);
+    const result = await db.delete(campaigns).where(eq(campaigns.id, id)).returning();
+    return result.length > 0;
   }
 
   async getContacts(): Promise<Contact[]> {
-    return Array.from(this.contacts.values());
+    return await db.select().from(contacts);
   }
 
   async getContact(id: string): Promise<Contact | undefined> {
-    return this.contacts.get(id);
+    const result = await db.select().from(contacts).where(eq(contacts.id, id));
+    return result[0];
   }
 
   async getContactsByCampaign(campaignId: string): Promise<Contact[]> {
-    return Array.from(this.contacts.values()).filter(
-      (contact) => contact.campaignId === campaignId
-    );
+    return await db.select().from(contacts).where(eq(contacts.campaignId, campaignId));
   }
 
   async createContact(insertContact: InsertContact): Promise<Contact> {
-    const id = randomUUID();
-    const contact: Contact = {
-      ...insertContact,
-      id,
-      addedAt: new Date(),
-    };
-    this.contacts.set(id, contact);
-    return contact;
+    const result = await db.insert(contacts).values(insertContact).returning();
+    return result[0];
   }
 
   async createContactsBulk(phoneNumbers: string[]): Promise<Contact[]> {
-    const contacts: Contact[] = [];
-    for (const phoneNumber of phoneNumbers) {
-      const contact = await this.createContact({
-        phoneNumber,
-        name: null,
-        campaignId: null,
-        status: "pending",
-        validationStatus: "valid",
-      });
-      contacts.push(contact);
-    }
-    return contacts;
+    const contactsData = phoneNumbers.map((phoneNumber) => ({
+      phoneNumber,
+      name: null,
+      email: null,
+      campaignId: null,
+      status: "pending" as const,
+      validationStatus: "valid" as const,
+    }));
+    const result = await db.insert(contacts).values(contactsData).returning();
+    return result;
   }
 
   async deleteContact(id: string): Promise<boolean> {
-    return this.contacts.delete(id);
+    const result = await db.delete(contacts).where(eq(contacts.id, id)).returning();
+    return result.length > 0;
   }
 
   async getCallLogs(): Promise<CallLog[]> {
-    return Array.from(this.callLogs.values()).sort(
-      (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
-    );
+    const result = await db.select().from(callLogs).orderBy(callLogs.startedAt);
+    return result.reverse();
   }
 
   async getCallLog(id: string): Promise<CallLog | undefined> {
-    return this.callLogs.get(id);
+    const result = await db.select().from(callLogs).where(eq(callLogs.id, id));
+    return result[0];
   }
 
   async getCallLogsByCampaign(campaignId: string): Promise<CallLog[]> {
-    return Array.from(this.callLogs.values()).filter(
-      (log) => log.campaignId === campaignId
-    );
+    return await db.select().from(callLogs).where(eq(callLogs.campaignId, campaignId));
   }
 
   async createCallLog(insertCallLog: InsertCallLog): Promise<CallLog> {
-    const id = randomUUID();
-    const callLog: CallLog = {
-      ...insertCallLog,
-      id,
-      startedAt: new Date(),
-    };
-    this.callLogs.set(id, callLog);
-    return callLog;
+    const result = await db.insert(callLogs).values(insertCallLog).returning();
+    return result[0];
   }
 
   async updateCallLog(id: string, updates: Partial<CallLog>): Promise<CallLog | undefined> {
-    const callLog = this.callLogs.get(id);
-    if (!callLog) return undefined;
-    
-    const updated = { ...callLog, ...updates };
-    this.callLogs.set(id, updated);
-    return updated;
+    const result = await db
+      .update(callLogs)
+      .set(updates)
+      .where(eq(callLogs.id, id))
+      .returning();
+    return result[0];
   }
 
   async getAppointments(): Promise<Appointment[]> {
-    return Array.from(this.appointments.values()).sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    const result = await db.select().from(appointments).orderBy(appointments.createdAt);
+    return result.reverse();
   }
 
   async getAppointment(id: string): Promise<Appointment | undefined> {
-    return this.appointments.get(id);
+    const result = await db.select().from(appointments).where(eq(appointments.id, id));
+    return result[0];
   }
 
   async createAppointment(insertAppointment: InsertAppointment): Promise<Appointment> {
-    const id = randomUUID();
-    const appointment: Appointment = {
-      ...insertAppointment,
-      id,
-      createdAt: new Date(),
-    };
-    this.appointments.set(id, appointment);
-    return appointment;
+    const result = await db.insert(appointments).values(insertAppointment).returning();
+    return result[0];
   }
 
   async updateAppointment(id: string, updates: Partial<Appointment>): Promise<Appointment | undefined> {
-    const appointment = this.appointments.get(id);
-    if (!appointment) return undefined;
-    
-    const updated = { ...appointment, ...updates };
-    this.appointments.set(id, updated);
-    return updated;
+    const result = await db
+      .update(appointments)
+      .set(updates)
+      .where(eq(appointments.id, id))
+      .returning();
+    return result[0];
   }
 
   async getAvailabilitySlots(): Promise<AvailabilitySlot[]> {
-    return Array.from(this.availabilitySlots.values()).sort(
-      (a, b) => a.dayOfWeek - b.dayOfWeek || a.startTime.localeCompare(b.startTime)
-    );
+    const result = await db.select().from(availabilitySlots).orderBy(availabilitySlots.dayOfWeek, availabilitySlots.startTime);
+    return result;
   }
 
   async getAvailabilitySlot(id: string): Promise<AvailabilitySlot | undefined> {
-    return this.availabilitySlots.get(id);
+    const result = await db.select().from(availabilitySlots).where(eq(availabilitySlots.id, id));
+    return result[0];
   }
 
   async getAvailableSlots(dayOfWeek: number): Promise<AvailabilitySlot[]> {
-    return Array.from(this.availabilitySlots.values()).filter(
-      (slot) => slot.dayOfWeek === dayOfWeek && slot.isAvailable && slot.currentBookings < slot.maxBookings
-    );
+    const result = await db
+      .select()
+      .from(availabilitySlots)
+      .where(
+        and(
+          eq(availabilitySlots.dayOfWeek, dayOfWeek),
+          eq(availabilitySlots.isAvailable, true),
+          lt(availabilitySlots.currentBookings, availabilitySlots.maxBookings)
+        )
+      );
+    return result;
   }
 
   async createAvailabilitySlot(insertSlot: InsertAvailabilitySlot): Promise<AvailabilitySlot> {
-    const id = randomUUID();
-    const slot: AvailabilitySlot = {
-      ...insertSlot,
-      id,
-    };
-    this.availabilitySlots.set(id, slot);
-    return slot;
+    const result = await db.insert(availabilitySlots).values(insertSlot).returning();
+    return result[0];
   }
 
   async updateAvailabilitySlot(id: string, updates: Partial<AvailabilitySlot>): Promise<AvailabilitySlot | undefined> {
-    const slot = this.availabilitySlots.get(id);
-    if (!slot) return undefined;
-    
-    const updated = { ...slot, ...updates };
-    this.availabilitySlots.set(id, updated);
-    return updated;
+    const result = await db
+      .update(availabilitySlots)
+      .set(updates)
+      .where(eq(availabilitySlots.id, id))
+      .returning();
+    return result[0];
   }
 
   async deleteAvailabilitySlot(id: string): Promise<boolean> {
-    return this.availabilitySlots.delete(id);
+    const result = await db.delete(availabilitySlots).where(eq(availabilitySlots.id, id)).returning();
+    return result.length > 0;
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
