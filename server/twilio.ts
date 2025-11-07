@@ -68,7 +68,7 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
 
   if (gatherUrl) {
     const gather = twiml.gather({
-      input: "dtmf",
+      input: ["dtmf"],
       numDigits: 1,
       action: gatherUrl,
       method: "POST",
