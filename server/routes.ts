@@ -239,7 +239,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/twilio/voice", async (req, res) => {
     const callSid = req.body.CallSid;
-    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    const protocol = req.get("x-forwarded-proto") || req.protocol;
+    const baseUrl = `${protocol}://${req.get("host")}`;
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
     let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls. Once you choose option 1, you'll receive a text to book your preferred slot.";
@@ -346,7 +347,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.type("text/xml");
       res.send(twiml);
     } else {
-      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
       
       const twiml = generateTwiML(
@@ -367,7 +369,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/twilio/gather-initial", async (req, res) => {
     console.log("[IVR] GET request to gather-initial (timeout case)");
-    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    const protocol = req.get("x-forwarded-proto") || req.protocol;
+    const baseUrl = `${protocol}://${req.get("host")}`;
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
     const twiml = generateTwiML(
@@ -400,7 +403,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     };
 
     if (!dayMap[digit]) {
-      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
       
       const twiml = generateTwiML(
@@ -417,7 +421,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const availableSlots = await storage.getAvailableSlots(dayOfWeek);
 
     if (availableSlots.length === 0) {
-      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
       
       const twiml = generateTwiML(
@@ -443,7 +448,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       message += `Press ${index + 1} for ${slot.startTime} to ${slot.endTime}. `;
     });
 
-    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    const protocol = req.get("x-forwarded-proto") || req.protocol;
+    const baseUrl = `${protocol}://${req.get("host")}`;
     const gatherUrl = `${baseUrl}/api/twilio/gather-slot?day=${digit}`;
     
     const twiml = generateTwiML(message, gatherUrl);
@@ -479,7 +485,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const slotIndex = parseInt(digit) - 1;
 
     if (slotIndex < 0 || slotIndex >= availableSlots.length) {
-      const baseUrl = `${req.protocol}://${req.get("host")}`;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/gather-slot?day=${dayDigit}`;
       
       const twiml = generateTwiML(
@@ -631,7 +638,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         if (campaign?.voicemailMessage && twilioClient) {
           try {
-            const baseUrl = `${req.protocol}://${req.get("host")}`;
+            const protocol = req.get("x-forwarded-proto") || req.protocol;
+            const baseUrl = `${protocol}://${req.get("host")}`;
             const voicemailUrl = `${baseUrl}/api/twilio/voicemail?campaignId=${campaign.id}`;
             
             await twilioClient.calls(callSid).update({
