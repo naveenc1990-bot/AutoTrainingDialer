@@ -144,6 +144,26 @@ export default function CallLogs() {
                           IVR Path: {log.ivrPath}
                         </p>
                       )}
+                      {log.answeringMachineDetection && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground">AMD:</span>
+                          <Badge
+                            variant={
+                              log.answeringMachineDetection === "human"
+                                ? "default"
+                                : log.answeringMachineDetection.startsWith("machine")
+                                ? "secondary"
+                                : "outline"
+                            }
+                            className="text-xs"
+                            data-testid={`amd-badge-${log.id}`}
+                          >
+                            {log.answeringMachineDetection.startsWith("machine") 
+                              ? "machine" 
+                              : log.answeringMachineDetection}
+                          </Badge>
+                        </div>
+                      )}
                       
                       {(log.recordingUrl || log.transcriptionText) && (
                         <Collapsible className="mt-3">

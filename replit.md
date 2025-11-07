@@ -16,6 +16,10 @@ Preferred communication style: Simple, everyday language.
 
 **Database Migration Complete** - Successfully migrated from in-memory storage to PostgreSQL with Drizzle ORM. All data now persists across server restarts using node-postgres driver for compatibility with Replit environment.
 
+**Call Recording & Transcription** - Implemented automated call recording with Twilio Recording API. Recording URLs stored in database with .mp3 extension for audio playback. Transcription automatically requested via Twilio Transcriptions API after recording completes. Frontend displays collapsible sections with audio player and transcript text in call logs.
+
+**Voicemail Detection** - Integrated Twilio Answering Machine Detection (AMD) with DetectMessageEnd mode for accurate voicemail detection. When voicemail detected, system automatically leaves configurable voicemail message from campaign settings. AMD status (human/machine/unknown/fax) tracked in call logs and displayed with status badges in UI.
+
 ## System Architecture
 
 ### Frontend Architecture
@@ -61,9 +65,9 @@ Preferred communication style: Simple, everyday language.
 - Schema-first design with Zod validation derived from Drizzle schemas
 
 **Database Schema Design**
-- **Campaigns**: Core entity for organizing outbound calling efforts
+- **Campaigns**: Core entity for organizing outbound calling efforts with optional voicemail messages
 - **Contacts**: Phone number registry with validation status and campaign association
-- **Call Logs**: Comprehensive call history with IVR path tracking and outcomes
+- **Call Logs**: Comprehensive call history with IVR path tracking, outcomes, recording URLs, transcripts, and AMD status
 - **Appointments**: Scheduled training sessions with confirmation status
 - **Availability Slots**: Weekly recurring time slots for appointment scheduling
 
@@ -76,11 +80,12 @@ Preferred communication style: Simple, everyday language.
 ### External Dependencies
 
 **Twilio Integration**
-- Voice API for outbound calling capabilities
-- TwiML generation for dynamic IVR script execution
+- Voice API for outbound calling capabilities with AMD (Answering Machine Detection)
+- TwiML generation for dynamic IVR script execution and voicemail messages
 - SMS API for appointment confirmations and notifications
 - Status callback webhooks for real-time call status updates
-- Call recording and duration tracking
+- Call recording with automatic transcription requests
+- AMD async callbacks for voicemail detection and handling
 
 **Email Service**
 - Nodemailer for SMTP-based email delivery

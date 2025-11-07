@@ -2,7 +2,8 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema } from "@shared/schema";
-import { makeCall, sendSMS, generateTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
+import { makeCall, sendSMS, generateTwiML, generateVoicemailTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
+import twilio from "twilio";
 import { sendEmail, generateAppointmentEmail } from "./email";
 import { z } from "zod";
 
@@ -526,6 +527,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
 
     res.status(200).send();
+  });
+
+  app.post("/api/twilio/amd", async (req, res) => {
+    const callSid = req.body.CallSid;
+    const answeredBy = req.body.AnsweredBy;
+
+    const callLogs = await storage.getCallLogs();
+    const callLog = callLogs.find(log => log.callSid === callSid);
+
+    if (callLog && answeredBy) {
+      await storage.updateCallLog(callLog.id, {
+        answeringMachineDetection: answeredBy,
+      });
+
+      if (answeredBy === "machine_end_beep" || answeredBy === "machine_end_silence") {
+        const campaigns = await storage.getCampaigns();
+        const campaign = campaigns.find(c => c.id === callLog.campaignId);
+        
+        if (campaign?.voicemailMessage && twilioClient) {
+          try {
+            const baseUrl = `${req.protocol}://${req.get("host")}`;
+            const voicemailUrl = `${baseUrl}/api/twilio/voicemail?campaignId=${campaign.id}`;
+            
+            await twilioClient.calls(callSid).update({
+              url: voicemailUrl,
+              method: "POST",
+            });
+          } catch (error) {
+            console.error("Error redirecting to voicemail:", error);
+          }
+        }
+      }
+    }
+
+    res.status(200).send();
+  });
+
+  app.post("/api/twilio/voicemail", async (req, res) => {
+    const campaignId = req.query.campaignId as string;
+    
+    if (campaignId) {
+      const campaigns = await storage.getCampaigns();
+      const campaign = campaigns.find(c => c.id === campaignId);
+      
+      if (campaign?.voicemailMessage) {
+        const twiml = generateVoicemailTwiML(campaign.voicemailMessage);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+    }
+    
+    const VoiceResponse = twilio.twiml.VoiceResponse;
+    const twiml = new VoiceResponse();
+    twiml.hangup();
+    res.type("text/xml");
+    res.send(twiml.toString());
   });
 
   const httpServer = createServer(app);

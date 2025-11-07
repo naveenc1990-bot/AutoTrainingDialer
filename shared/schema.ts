@@ -9,6 +9,7 @@ export const campaigns = pgTable("campaigns", {
   description: text("description"),
   status: text("status").notNull().default("draft"),
   ivrScript: text("ivr_script"),
+  voicemailMessage: text("voicemail_message"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -37,6 +38,7 @@ export const callLogs = pgTable("call_logs", {
   recordingStatus: text("recording_status"),
   transcriptionText: text("transcription_text"),
   transcriptionStatus: text("transcription_status"),
+  answeringMachineDetection: text("answering_machine_detection"),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   endedAt: timestamp("ended_at"),
 });

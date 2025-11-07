@@ -20,6 +20,7 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
   try {
     const statusCallbackUrl = callbackUrl.replace("/voice", "/status");
     const recordingStatusCallbackUrl = callbackUrl.replace("/voice", "/recording");
+    const amdCallbackUrl = callbackUrl.replace("/voice", "/amd");
     
     const call = await twilioClient.calls.create({
       to,
@@ -30,6 +31,10 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
       record: true,
       recordingStatusCallback: recordingStatusCallbackUrl,
       recordingStatusCallbackEvent: ["completed"],
+      machineDetection: "DetectMessageEnd",
+      asyncAmd: true,
+      asyncAmdStatusCallback: amdCallbackUrl,
+      asyncAmdStatusCallbackMethod: "POST",
     });
     return call.sid;
   } catch (error) {
@@ -71,6 +76,17 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
   } else {
     twiml.say(message);
   }
+
+  return twiml.toString();
+}
+
+export function generateVoicemailTwiML(message: string): string {
+  const VoiceResponse = twilio.twiml.VoiceResponse;
+  const twiml = new VoiceResponse();
+  
+  twiml.pause({ length: 2 });
+  twiml.say(message);
+  twiml.hangup();
 
   return twiml.toString();
 }

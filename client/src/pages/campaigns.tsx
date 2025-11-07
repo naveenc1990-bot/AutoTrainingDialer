@@ -44,6 +44,7 @@ export default function Campaigns() {
       description: "",
       status: "draft",
       ivrScript: "",
+      voicemailMessage: "",
     },
   });
 
@@ -209,6 +210,26 @@ export default function Campaigns() {
                             {...field}
                             value={field.value || ""}
                             data-testid="input-campaign-script"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="voicemailMessage"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Voicemail Message (Optional)</FormLabel>
+                        <FormControl>
+                          <Textarea
+                            placeholder="Message to leave when voicemail is detected..."
+                            className="resize-none font-mono text-sm"
+                            rows={3}
+                            {...field}
+                            value={field.value || ""}
+                            data-testid="input-voicemail-message"
                           />
                         </FormControl>
                         <FormMessage />
