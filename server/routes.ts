@@ -242,7 +242,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const baseUrl = `${req.protocol}://${req.get("host")}`;
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
-    let message = "Hello, do you need training? Press 1 for Yes, Press 2 for No.";
+    let message = "Hello, do you need training? Press 1 if you would like to receive the training, Press 2 if you do not want the training, and Press 3 if you do not wish to receive a call again.";
     
     const callLogs = await storage.getCallLogs();
     const callLog = callLogs.find(log => log.callSid === callSid);
@@ -269,20 +269,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const callLog = callLogs.find(log => log.callSid === callSid);
 
     if (digit === "1") {
-      if (callLog) {
-        await storage.updateCallLog(callLog.id, { 
-          ivrPath: "interested",
-          outcome: "accepted"
-        });
-      }
-
       const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
       const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
       
-      await sendSMS(phoneNumber, smsMessage);
+      let smsSent = false;
+      try {
+        smsSent = await sendSMS(phoneNumber, smsMessage);
+      } catch (error) {
+        console.error("Failed to send SMS:", error);
+      }
+
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { 
+          ivrPath: "interested",
+          outcome: smsSent ? "accepted" : "accepted-sms-failed"
+        });
+      }
 
       const twiml = generateTwiML(
-        "Thank you! You will receive a text message shortly with a link to book your training slot at your convenience. We look forward to training you. Goodbye!"
+        smsSent 
+          ? "Thank you! You will receive a text message shortly with a link to book your training slot at your convenience. We look forward to training you. Goodbye!"
+          : "Thank you for your interest in training! Unfortunately, we couldn't send you the booking link via text message. Please contact us directly to schedule your training session. Goodbye."
       );
       
       res.type("text/xml");
