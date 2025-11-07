@@ -256,6 +256,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     
     const twiml = generateTwiML(message, gatherUrl);
     
+    console.log("[IVR] Voice endpoint - Generated TwiML:", twiml);
+    
     res.type("text/xml");
     res.send(twiml);
   });

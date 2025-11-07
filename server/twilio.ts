@@ -70,9 +70,8 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
     const gather = twiml.gather({
       numDigits: 1,
       action: gatherUrl,
-      method: "POST",
-      timeout: 10,
-      input: ["dtmf"],
+      timeout: 15,
+      finishOnKey: "#"
     });
     gather.say(message);
     twiml.say("We didn't receive your selection. Goodbye.");
