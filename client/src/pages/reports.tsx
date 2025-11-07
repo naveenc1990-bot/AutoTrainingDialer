@@ -1,10 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
-import type { CallLog, Campaign } from "@shared/schema";
-import { TrendingUp, TrendingDown, Phone, CheckCircle, XCircle, Calendar } from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LineChart, Line } from "recharts";
+import type { CallLog, Campaign, Appointment } from "@shared/schema";
+import { TrendingUp, TrendingDown, Phone, CheckCircle, XCircle, Calendar, Download, Filter } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
 
 export default function Reports() {
+  const [dateRange, setDateRange] = useState("all");
+  const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
+
   const { data: callLogs = [], isLoading: logsLoading } = useQuery<CallLog[]>({
     queryKey: ["/api/call-logs"],
   });
@@ -13,12 +20,89 @@ export default function Reports() {
     queryKey: ["/api/campaigns"],
   });
 
-  const isLoading = logsLoading || campaignsLoading;
+  const { data: appointments = [], isLoading: appointmentsLoading } = useQuery<Appointment[]>({
+    queryKey: ["/api/appointments"],
+  });
 
-  const totalCalls = callLogs.length;
-  const acceptedCalls = callLogs.filter(c => c.outcome === "accepted").length;
-  const declinedCalls = callLogs.filter(c => c.outcome === "declined").length;
-  const noAnswerCalls = callLogs.filter(c => c.outcome === "no-answer").length;
+  const isLoading = logsLoading || campaignsLoading || appointmentsLoading;
+
+  const filterCallLogsByDate = (logs: CallLog[]) => {
+    const now = new Date();
+    let startDate = new Date(0);
+    
+    switch (dateRange) {
+      case "7d":
+        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        break;
+      case "30d":
+        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+        break;
+      case "90d":
+        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+        break;
+      default:
+        return logs;
+    }
+    
+    return logs.filter(log => new Date(log.startedAt) >= startDate);
+  };
+
+  const filterCallLogsByCampaign = (logs: CallLog[]) => {
+    if (selectedCampaign === "all") return logs;
+    return logs.filter(log => log.campaignId === selectedCampaign);
+  };
+
+  const filteredLogs = filterCallLogsByCampaign(filterCallLogsByDate(callLogs));
+
+  const exportToCSV = (data: any[], filename: string) => {
+    if (data.length === 0) return;
+    
+    const headers = Object.keys(data[0]).join(",");
+    const rows = data.map(obj => 
+      Object.values(obj).map(val => 
+        typeof val === "string" && val.includes(",") ? `"${val}"` : val
+      ).join(",")
+    );
+    const csv = [headers, ...rows].join("\n");
+    
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const exportCallLogs = () => {
+    const data = filteredLogs.map(log => ({
+      Phone: log.phoneNumber,
+      Status: log.status,
+      Outcome: log.outcome || "N/A",
+      Duration: log.duration || 0,
+      AMD: log.answeringMachineDetection || "N/A",
+      Started: new Date(log.startedAt).toLocaleString(),
+    }));
+    exportToCSV(data, `call-logs-${new Date().toISOString().split("T")[0]}.csv`);
+  };
+
+  const exportAppointments = () => {
+    const data = appointments.map(apt => ({
+      Name: apt.name || "N/A",
+      Phone: apt.phoneNumber,
+      Date: apt.date,
+      Time: apt.timeSlot,
+      Status: apt.status,
+      Confirmed: apt.confirmationSent ? "Yes" : "No",
+      Created: new Date(apt.createdAt).toLocaleString(),
+    }));
+    exportToCSV(data, `appointments-${new Date().toISOString().split("T")[0]}.csv`);
+  };
+
+  const totalCalls = filteredLogs.length;
+  const acceptedCalls = filteredLogs.filter(c => c.outcome === "accepted").length;
+  const declinedCalls = filteredLogs.filter(c => c.outcome === "declined").length;
+  const noAnswerCalls = filteredLogs.filter(c => c.outcome === "no-answer").length;
   const successRate = totalCalls > 0 ? ((acceptedCalls / totalCalls) * 100).toFixed(1) : "0";
 
   const outcomeData = [
@@ -28,7 +112,7 @@ export default function Reports() {
   ];
 
   const campaignStats = campaigns.map(campaign => {
-    const campaignCalls = callLogs.filter(log => log.campaignId === campaign.id);
+    const campaignCalls = filteredLogs.filter(log => log.campaignId === campaign.id);
     const accepted = campaignCalls.filter(c => c.outcome === "accepted").length;
     return {
       name: campaign.name.length > 20 ? campaign.name.substring(0, 20) + "..." : campaign.name,
@@ -38,7 +122,7 @@ export default function Reports() {
     };
   });
 
-  const callsByDay = callLogs.reduce((acc, log) => {
+  const callsByDay = filteredLogs.reduce((acc, log) => {
     const date = new Date(log.startedAt).toLocaleDateString();
     acc[date] = (acc[date] || 0) + 1;
     return acc;
@@ -51,11 +135,53 @@ export default function Reports() {
   return (
     <div className="flex-1 overflow-auto">
       <div className="mx-auto max-w-7xl space-y-8 p-8">
-        <div>
-          <h1 className="text-2xl font-semibold">Reports & Analytics</h1>
-          <p className="text-sm text-muted-foreground">
-            View performance metrics and campaign insights
-          </p>
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Reports & Analytics</h1>
+            <p className="text-sm text-muted-foreground">
+              View performance metrics and campaign insights
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={exportCallLogs} data-testid="button-export-calls">
+              <Download className="mr-2 h-4 w-4" />
+              Export Calls
+            </Button>
+            <Button variant="outline" size="sm" onClick={exportAppointments} data-testid="button-export-appointments">
+              <Download className="mr-2 h-4 w-4" />
+              Export Appointments
+            </Button>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-4">
+          <div className="flex items-center gap-2">
+            <Filter className="h-4 w-4 text-muted-foreground" />
+            <Select value={dateRange} onValueChange={setDateRange}>
+              <SelectTrigger className="w-[180px]" data-testid="select-date-range">
+                <SelectValue placeholder="Date range" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All time</SelectItem>
+                <SelectItem value="7d">Last 7 days</SelectItem>
+                <SelectItem value="30d">Last 30 days</SelectItem>
+                <SelectItem value="90d">Last 90 days</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
+            <SelectTrigger className="w-[200px]" data-testid="select-campaign">
+              <SelectValue placeholder="All campaigns" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All campaigns</SelectItem>
+              {campaigns.map((campaign) => (
+                <SelectItem key={campaign.id} value={campaign.id}>
+                  {campaign.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {isLoading ? (
