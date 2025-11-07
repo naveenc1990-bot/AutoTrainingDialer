@@ -264,11 +264,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/twilio/gather-initial", async (req, res) => {
     try {
-      const digit = req.body.Digits;
+      const digitInput = req.body.Digits;
+      const speechResult = req.body.SpeechResult;
       const callSid = req.body.CallSid;
       const phoneNumber = req.body.From;
 
-      console.log(`[IVR] Received digit: ${digit} from ${phoneNumber} (Call SID: ${callSid})`);
+      console.log(`[IVR] Received - Digits: ${digitInput}, Speech: ${speechResult}, from ${phoneNumber} (Call SID: ${callSid})`);
+
+      // Map speech to digit
+      let digit = digitInput;
+      if (speechResult) {
+        const speech = speechResult.toLowerCase().trim();
+        if (speech.includes("one") || speech === "1") digit = "1";
+        else if (speech.includes("two") || speech === "2") digit = "2";
+        else if (speech.includes("three") || speech === "3") digit = "3";
+      }
+
+      console.log(`[IVR] Interpreted selection: ${digit}`);
 
       const callLogs = await storage.getCallLogs();
       const callLog = callLogs.find(log => log.callSid === callSid);

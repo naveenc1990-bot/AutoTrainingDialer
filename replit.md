@@ -14,6 +14,10 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Updates (November 2025)
 
+**Speech Recognition for VoIP Compatibility** - Added hybrid DTMF + speech input to IVR gather operations to solve VoIP DTMF detection issues. Callers can now either press digits (1/2/3) OR speak their selection ("one", "two", "three"). This addresses the root cause where VoIP systems (Skype, Google Voice, etc.) often fail to transmit RFC-2833 DTMF signals that Twilio requires. Speech recognition uses Twilio's built-in ASR with custom hints for optimal accuracy.
+
+**Custom IVR Script** - Updated default IVR message to Azuga-branded training invitation script with clear call-to-action for scheduling, skipping, or opting out. Message emphasizes value proposition (30-minute training at convenient time) and sets expectation that pressing 1 will trigger SMS with booking link.
+
 **Database Migration Complete** - Successfully migrated from in-memory storage to PostgreSQL with Drizzle ORM. All data now persists across server restarts using node-postgres driver for compatibility with Replit environment.
 
 **Call Recording & Transcription** - Implemented automated call recording with Twilio Recording API. Recording URLs stored in database with .mp3 extension for audio playback. Transcription automatically requested via Twilio Transcriptions API after recording completes. Frontend displays collapsible sections with audio player and transcript text in call logs.
