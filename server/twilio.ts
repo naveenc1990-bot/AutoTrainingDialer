@@ -71,8 +71,11 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
       numDigits: 1,
       action: gatherUrl,
       method: "POST",
+      timeout: 10,
+      input: ["dtmf"],
     });
     gather.say(message);
+    twiml.say("We didn't receive your selection. Goodbye.");
   } else {
     twiml.say(message);
   }
