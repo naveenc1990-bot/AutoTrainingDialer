@@ -242,7 +242,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const baseUrl = `${req.protocol}://${req.get("host")}`;
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
-    let message = "Hello, do you need training? Press 1 if you would like to receive the training, Press 2 if you do not want the training, and Press 3 if you do not wish to receive a call again.";
+    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Press 1 to schedule training, Press 2 to skip training, Press 3 to stop receiving calls. Once you press 1, you'll receive a text to book your preferred slot.";
     
     const callLogs = await storage.getCallLogs();
     const callLog = callLogs.find(log => log.callSid === callSid);
@@ -335,7 +335,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
       
       const twiml = generateTwiML(
-        "Invalid selection. Please press 1 to receive training, press 2 if you do not want training, or press 3 if you do not wish to receive calls again.",
+        "Invalid selection. Please press 1 to schedule training, press 2 to skip training, or press 3 to stop receiving calls.",
         gatherUrl
       );
       
@@ -356,7 +356,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
     const twiml = generateTwiML(
-      "We didn't receive your selection. Please press 1 to receive training, press 2 if you do not want training, or press 3 if you do not wish to receive calls again.",
+      "We didn't receive your selection. Please press 1 to schedule training, press 2 to skip training, or press 3 to stop receiving calls.",
       gatherUrl
     );
     

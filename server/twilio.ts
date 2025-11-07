@@ -74,7 +74,6 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
       finishOnKey: "#"
     });
     gather.say(message);
-    twiml.say("We didn't receive your selection. Goodbye.");
   } else {
     twiml.say(message);
   }
