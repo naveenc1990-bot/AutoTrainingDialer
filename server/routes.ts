@@ -514,7 +514,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[IVR] Number confirmation - Digit: ${digit}, Number: ${confirmedNumber}`);
 
       if (digit === "*") {
-        const formattedNumber = confirmedNumber.startsWith("+") ? confirmedNumber : `+${confirmedNumber}`;
+        let formattedNumber = confirmedNumber;
+        
+        if (!formattedNumber.startsWith("+")) {
+          if (formattedNumber.length === 10) {
+            formattedNumber = `+91${formattedNumber}`;
+          } else if (formattedNumber.startsWith("91") && formattedNumber.length === 12) {
+            formattedNumber = `+${formattedNumber}`;
+          } else if (formattedNumber.startsWith("1") && formattedNumber.length === 11) {
+            formattedNumber = `+${formattedNumber}`;
+          } else {
+            formattedNumber = `+${formattedNumber}`;
+          }
+        }
+        
         const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
         const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
         
