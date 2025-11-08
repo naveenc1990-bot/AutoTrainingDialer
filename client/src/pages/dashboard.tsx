@@ -1,13 +1,33 @@
 import { useQuery } from "@tanstack/react-query";
 import { StatsCard } from "@/components/stats-card";
-import { Phone, Calendar, CheckCircle, XCircle, Users, PhoneCall } from "lucide-react";
+import { Phone, Calendar, CheckCircle, XCircle, Users, PhoneCall, Plus } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import type { CallLog, Campaign, Appointment } from "@shared/schema";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useState } from "react";
+import { useMutation } from "@tanstack/react-query";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [name, setName] = useState("");
+  const [date, setDate] = useState("");
+  const [timeSlot, setTimeSlot] = useState("");
+  const { toast } = useToast();
   const { data: campaigns = [], isLoading: campaignsLoading } = useQuery<Campaign[]>({
     queryKey: ["/api/campaigns"],
   });
@@ -32,6 +52,52 @@ export default function Dashboard() {
   const recentCalls = callLogs.slice(0, 10);
 
   const isLoading = campaignsLoading || callLogsLoading || appointmentsLoading;
+
+  const createAppointmentMutation = useMutation({
+    mutationFn: async () => {
+      return await apiRequest("POST", "/api/appointments", {
+        callLogId: "manual-entry",
+        contactId: "manual-entry",
+        phoneNumber,
+        name: name || "Manual Entry",
+        date,
+        timeSlot,
+        status: "scheduled",
+        confirmationSent: false,
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/appointments"] });
+      setDialogOpen(false);
+      setPhoneNumber("");
+      setName("");
+      setDate("");
+      setTimeSlot("");
+      toast({
+        title: "Success",
+        description: "Appointment created successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create appointment",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreateAppointment = () => {
+    if (!phoneNumber || !date || !timeSlot) {
+      toast({
+        title: "Validation Error",
+        description: "Please fill in all required fields",
+        variant: "destructive",
+      });
+      return;
+    }
+    createAppointmentMutation.mutate();
+  };
 
   return (
     <div className="flex-1 overflow-auto">
@@ -162,8 +228,82 @@ export default function Dashboard() {
           </Card>
 
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-lg font-medium">Upcoming Appointments</CardTitle>
+              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+                <DialogTrigger asChild>
+                  <Button size="sm" variant="outline" data-testid="button-add-appointment">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>Add Appointment Manually</DialogTitle>
+                    <DialogDescription>
+                      Create a manual appointment entry for demo purposes. This will sync automatically once Microsoft Outlook is approved.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="phone">Phone Number *</Label>
+                      <Input
+                        id="phone"
+                        placeholder="+1234567890"
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value)}
+                        data-testid="input-phone"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="name">Name</Label>
+                      <Input
+                        id="name"
+                        placeholder="Customer Name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        data-testid="input-name"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="date">Date *</Label>
+                      <Input
+                        id="date"
+                        type="date"
+                        value={date}
+                        onChange={(e) => setDate(e.target.value)}
+                        data-testid="input-date"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="timeSlot">Time Slot *</Label>
+                      <Input
+                        id="timeSlot"
+                        placeholder="2:00 PM - 2:30 PM"
+                        value={timeSlot}
+                        onChange={(e) => setTimeSlot(e.target.value)}
+                        data-testid="input-timeslot"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={handleCreateAppointment}
+                        disabled={createAppointmentMutation.isPending}
+                        data-testid="button-create-appointment"
+                      >
+                        {createAppointmentMutation.isPending ? "Creating..." : "Create Appointment"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => setDialogOpen(false)}
+                        data-testid="button-cancel"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
             </CardHeader>
             <CardContent>
               {isLoading ? (
