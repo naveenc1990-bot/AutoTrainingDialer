@@ -119,7 +119,7 @@ export function generateRSLEmail(
     <body>
       <div class="container">
         <div class="header">
-          <h1>📦 Return Shipping Label</h1>
+          <h1>Return Shipping Label</h1>
         </div>
         <div class="content">
           <p>Hello${name ? ` ${name}` : ''},</p>
@@ -141,7 +141,7 @@ export function generateRSLEmail(
           </center>
 
           <div class="instructions">
-            <p><strong>⚠️ Important:</strong></p>
+            <p><strong>Important:</strong></p>
             <ul>
               <li>This is a prepaid label - no shipping cost to you</li>
               <li>Please return the device within 7 days</li>

@@ -47,6 +47,36 @@ export default function CallLogs() {
         </Badge>
       );
     }
+    if (log.outcome === "rsl_emailed") {
+      return (
+        <Badge variant="default" className="bg-blue-600 text-white">
+          <CheckCircle className="mr-1 h-3 w-3" />
+          RSL Emailed
+        </Badge>
+      );
+    }
+    if (log.outcome === "already_shipped") {
+      return (
+        <Badge variant="default" className="bg-green-600 text-white">
+          <CheckCircle className="mr-1 h-3 w-3" />
+          Already Shipped
+        </Badge>
+      );
+    }
+    if (log.outcome === "callback_requested") {
+      return (
+        <Badge variant="secondary">
+          Callback Requested
+        </Badge>
+      );
+    }
+    if (log.outcome === "rsl_email_requested") {
+      return (
+        <Badge variant="outline">
+          RSL Requested
+        </Badge>
+      );
+    }
     if (log.outcome === "no-answer") {
       return <Badge variant="secondary">No Answer</Badge>;
     }
@@ -162,6 +192,30 @@ export default function CallLogs() {
                               ? "machine" 
                               : log.answeringMachineDetection}
                           </Badge>
+                        </div>
+                      )}
+                      
+                      {(log.outcome === "rsl_emailed" || log.outcome === "rsl_email_requested") && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-muted-foreground">Email Status:</span>
+                          {log.emailDeliveryStatus ? (
+                            <Badge
+                              variant={log.emailDeliveryStatus === "sent" ? "default" : "destructive"}
+                              className="text-xs"
+                              data-testid={`email-badge-${log.id}`}
+                            >
+                              {log.emailDeliveryStatus}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="text-xs">
+                              {log.emailSent ? "Sent" : "Pending"}
+                            </Badge>
+                          )}
+                          {log.emailSentAt && (
+                            <span className="text-xs text-muted-foreground">
+                              {new Date(log.emailSentAt).toLocaleString()}
+                            </span>
+                          )}
                         </div>
                       )}
                       
