@@ -14,7 +14,9 @@ Preferred communication style: Simple, everyday language.
 
 ## Recent Updates (November 2025)
 
-**✅ System Fully Operational (Nov 8, 2025)** - IVR dialer system successfully tested end-to-end with complete DTMF detection, SMS delivery, and Outlook booking link integration. Final bugs resolved: (1) Fixed TypeScript error by changing `input: "dtmf"` to `input: ["dtmf"]` array syntax required by Twilio SDK, (2) Fixed webhook URLs to use HTTPS protocol for Replit deployment, (3) Fixed SMS recipient bug by using `req.body.To` (call recipient) instead of `req.body.From` (Twilio caller ID) for outbound calls, (4) Enhanced option 2 (decline now) to also send booking link via SMS for future use, (5) Implemented multi-step phone number confirmation flow for option 1 with ability to confirm current number or enter alternate number with automatic country code detection. System now successfully detects both DTMF and speech input, sends SMS to correct recipient for options 1 and 2, and delivers Microsoft Outlook booking link.
+**Device Recovery IVR Campaign (Nov 8, 2025)** - Implemented complete Device Recovery campaign system with professional email delivery for return shipping labels. Features include: (1) 4-option IVR menu: Email RSL (Option 1), Already shipped (Option 2), Call back later (Option 3), Do not call (Option 9), (2) Email confirmation flow asking users to confirm their email address via digit-by-digit readback before sending RSL, (3) Professional HTML email template for RSL delivery (emoji-free, compliant with branding guidelines), (4) Email delivery status tracking (sent/failed/pending) displayed in call logs, (5) Database schema extended with campaign type field, RSL URL, Salesforce case ID, and email delivery tracking, (6) Frontend campaign selector for choosing Training vs Device Recovery campaign types. Email status badges only display for Device Recovery outcomes to avoid false "Failed" labels on non-email calls. System ready for Salesforce integration to fetch RSL URLs and update case statuses.
+
+**✅ Training Campaign Fully Operational (Nov 8, 2025)** - IVR dialer system successfully tested end-to-end with complete DTMF detection, SMS delivery, and Outlook booking link integration. Final bugs resolved: (1) Fixed TypeScript error by changing `input: "dtmf"` to `input: ["dtmf"]` array syntax required by Twilio SDK, (2) Fixed webhook URLs to use HTTPS protocol for Replit deployment, (3) Fixed SMS recipient bug by using `req.body.To` (call recipient) instead of `req.body.From` (Twilio caller ID) for outbound calls, (4) Enhanced option 2 (decline now) to also send booking link via SMS for future use, (5) Implemented multi-step phone number confirmation flow for option 1 with ability to confirm current number or enter alternate number with automatic country code detection. System now successfully detects both DTMF and speech input, sends SMS to correct recipient for options 1 and 2, and delivers Microsoft Outlook booking link.
 
 **Speech Recognition for VoIP Compatibility** - Added hybrid DTMF + speech input to IVR gather operations to solve VoIP DTMF detection issues. Callers can now either press digits (1/2/3) OR speak their selection ("one", "two", "three"). This addresses the root cause where VoIP systems (Skype, Google Voice, etc.) often fail to transmit RFC-2833 DTMF signals that Twilio requires. Speech recognition uses Twilio's built-in ASR with custom hints for optimal accuracy.
 
@@ -73,9 +75,9 @@ Preferred communication style: Simple, everyday language.
 - Schema-first design with Zod validation derived from Drizzle schemas
 
 **Database Schema Design**
-- **Campaigns**: Core entity for organizing outbound calling efforts with optional voicemail messages
-- **Contacts**: Phone number registry with validation status and campaign association
-- **Call Logs**: Comprehensive call history with IVR path tracking, outcomes, recording URLs, transcripts, and AMD status
+- **Campaigns**: Core entity for organizing outbound calling efforts with campaign type (Training/Device Recovery), optional voicemail messages
+- **Contacts**: Phone number registry with validation status, campaign association, email address, RSL URL, and Salesforce case ID
+- **Call Logs**: Comprehensive call history with IVR path tracking, outcomes, recording URLs, transcripts, AMD status, and email delivery tracking (emailSent, emailDeliveryStatus, emailSentAt)
 - **Appointments**: Scheduled training sessions with confirmation status
 - **Availability Slots**: Weekly recurring time slots for appointment scheduling
 
