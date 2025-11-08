@@ -7,6 +7,7 @@ export const campaigns = pgTable("campaigns", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   description: text("description"),
+  type: text("type").notNull().default("training"),
   status: text("status").notNull().default("draft"),
   ivrScript: text("ivr_script"),
   voicemailMessage: text("voicemail_message"),
@@ -22,6 +23,8 @@ export const contacts = pgTable("contacts", {
   status: text("status").notNull().default("pending"),
   validationStatus: text("validation_status").notNull().default("valid"),
   doNotCall: boolean("do_not_call").notNull().default(false),
+  rslUrl: text("rsl_url"),
+  salesforceCaseId: text("salesforce_case_id"),
   addedAt: timestamp("added_at").notNull().defaultNow(),
 });
 
@@ -40,6 +43,9 @@ export const callLogs = pgTable("call_logs", {
   transcriptionText: text("transcription_text"),
   transcriptionStatus: text("transcription_status"),
   answeringMachineDetection: text("answering_machine_detection"),
+  emailSent: boolean("email_sent").notNull().default(false),
+  emailDeliveryStatus: text("email_delivery_status"),
+  emailSentAt: timestamp("email_sent_at"),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   endedAt: timestamp("ended_at"),
 });

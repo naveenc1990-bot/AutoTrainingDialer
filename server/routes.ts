@@ -4,7 +4,7 @@ import { storage } from "./storage";
 import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema } from "@shared/schema";
 import { makeCall, sendSMS, generateTwiML, generateVoicemailTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
 import twilio from "twilio";
-import { sendEmail, generateAppointmentEmail } from "./email";
+import { sendEmail, generateAppointmentEmail, generateRSLEmail } from "./email";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -241,22 +241,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const callSid = req.body.CallSid;
     const protocol = req.get("x-forwarded-proto") || req.protocol;
     const baseUrl = `${protocol}://${req.get("host")}`;
-    const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
-    
-    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls. Once you choose option 1, you'll receive a text to book your preferred slot.";
     
     const callLogs = await storage.getCallLogs();
     const callLog = callLogs.find(log => log.callSid === callSid);
     
+    let gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
+    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls. Once you choose option 1, you'll receive a text to book your preferred slot.";
+    
     if (callLog) {
       const campaign = await storage.getCampaign(callLog.campaignId);
-      if (campaign && campaign.ivrScript && campaign.ivrScript.trim()) {
-        message = campaign.ivrScript;
+      
+      if (campaign) {
+        if (campaign.type === "device_recovery") {
+          gatherUrl = `${baseUrl}/api/twilio/device-recovery/gather-initial`;
+          message = "Hello, this is Azuga calling about an important device return. We request you to ship back the Azuga devices to us at the earliest. The good news is, we've already created a prepaid return shipping label for you at no cost. Press 1 to receive the return shipping label via email right now, so you can print it and ship the device today. Press 2 if you've already shipped the device back to us. Press 3 if you need more time and would like us to call you back in a few days. Press 9 to be removed from our calling list.";
+          
+          if (campaign.ivrScript && campaign.ivrScript.trim()) {
+            message = campaign.ivrScript;
+          }
+        } else {
+          if (campaign.ivrScript && campaign.ivrScript.trim()) {
+            message = campaign.ivrScript;
+          }
+        }
       }
     }
     
     const twiml = generateTwiML(message, gatherUrl);
     
+    console.log("[IVR] Voice endpoint - Campaign type:", callLog ? "detected" : "unknown");
     console.log("[IVR] Voice endpoint - Generated TwiML:", twiml);
     
     res.type("text/xml");
@@ -884,6 +897,326 @@ export async function registerRoutes(app: Express): Promise<Server> {
     twiml.hangup();
     res.type("text/xml");
     res.send(twiml.toString());
+  });
+
+  app.post("/api/twilio/device-recovery/gather-initial", async (req, res) => {
+    try {
+      console.log("[Device Recovery] POST request received to gather-initial");
+      console.log("[Device Recovery] Request body:", JSON.stringify(req.body, null, 2));
+
+      const digit = req.body.Digits || req.body.SpeechResult;
+      const callSid = req.body.CallSid;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+
+      console.log(`[Device Recovery] Received digit/speech: ${digit}`);
+
+      const speechToDigit: Record<string, string> = {
+        "one": "1", "two": "2", "three": "3", "nine": "9",
+        "1": "1", "2": "2", "3": "3", "9": "9"
+      };
+      const normalizedDigit = speechToDigit[digit?.toLowerCase()] || digit;
+
+      const callLogs = await storage.getCallLogs();
+      const callLog = callLogs.find(log => log.callSid === callSid);
+
+      if (normalizedDigit === "1") {
+        console.log("[Device Recovery] Option 1 - Email RSL selected");
+        
+        if (callLog) {
+          const contact = await storage.getContact(callLog.contactId);
+          const emailOnFile = contact?.email;
+
+          if (emailOnFile) {
+            const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-confirm?email=${encodeURIComponent(emailOnFile)}`;
+            const message = `We have the email address ${emailOnFile} on file. Say or press 4 to confirm this email address, or say or press 5 to use a different email address.`;
+            
+            const twiml = generateTwiML(message, confirmUrl);
+            res.type("text/xml");
+            res.send(twiml);
+          } else {
+            const message = "Please say your email address clearly after the beep, then press pound.";
+            const gatherUrl = `${baseUrl}/api/twilio/device-recovery/email-entry`;
+            
+            const twiml = generateTwiML(message, gatherUrl);
+            res.type("text/xml");
+            res.send(twiml);
+          }
+
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 1 (Email RSL)",
+            outcome: "rsl_email_requested"
+          });
+        }
+        return;
+      }
+
+      if (normalizedDigit === "2") {
+        console.log("[Device Recovery] Option 2 - Already shipped selected");
+        
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 2 (Already Shipped)",
+            outcome: "already_shipped",
+            endedAt: new Date()
+          });
+
+          await storage.updateContact(callLog.contactId, {
+            status: "completed"
+          });
+        }
+
+        const twiml = generateTwiML(
+          "Thank you for confirming! We'll update our records. You should receive a confirmation once we receive your device. Have a great day!"
+        );
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      if (normalizedDigit === "3") {
+        console.log("[Device Recovery] Option 3 - Call back later selected");
+        
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 3 (Call Back Later)",
+            outcome: "callback_requested",
+            endedAt: new Date()
+          });
+        }
+
+        const twiml = generateTwiML(
+          "No problem! We'll call you back in 3 business days. Thank you!"
+        );
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      if (normalizedDigit === "9") {
+        console.log("[Device Recovery] Option 9 - Do not call selected");
+        
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 9 (Do Not Call)",
+            outcome: "do_not_call",
+            endedAt: new Date()
+          });
+
+          await storage.updateContact(callLog.contactId, {
+            doNotCall: true
+          });
+        }
+
+        const twiml = generateTwiML(
+          "We understand. You've been removed from our calling list. Goodbye."
+        );
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      const gatherUrl = `${baseUrl}/api/twilio/device-recovery/gather-initial`;
+      const message = "Sorry, I didn't understand that. Please say or press 1 to email the return label, say or press 2 if you've already shipped, say or press 3 to be called back later, or say or press 9 to stop receiving calls.";
+      
+      const twiml = generateTwiML(message, gatherUrl);
+      res.type("text/xml");
+      res.send(twiml);
+
+    } catch (error) {
+      console.error("[Device Recovery] Error in gather-initial:", error);
+      const twiml = generateTwiML("We're sorry, an error occurred. Please try again later. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
+  app.post("/api/twilio/device-recovery/email-confirm", async (req, res) => {
+    try {
+      console.log("[Device Recovery] POST request received to email-confirm");
+      
+      const digit = req.body.Digits || req.body.SpeechResult;
+      const callSid = req.body.CallSid;
+      const emailOnFile = req.query.email as string;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+
+      const speechToDigit: Record<string, string> = {
+        "four": "4", "five": "5", "4": "4", "5": "5"
+      };
+      const normalizedDigit = speechToDigit[digit?.toLowerCase()] || digit;
+
+      if (normalizedDigit === "4") {
+        console.log(`[Device Recovery] Email confirmed: ${emailOnFile}`);
+        
+        const callLogs = await storage.getCallLogs();
+        const callLog = callLogs.find(log => log.callSid === callSid);
+        
+        if (callLog) {
+          const contact = await storage.getContact(callLog.contactId);
+          const rslUrl = contact?.rslUrl || "https://example.com/rsl-placeholder";
+          
+          const { subject, html } = generateRSLEmail(contact?.name || "", rslUrl);
+          const emailSent = await sendEmail(emailOnFile, subject, html);
+
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Email Confirmed",
+            outcome: "rsl_emailed",
+            emailSent,
+            emailDeliveryStatus: emailSent ? "sent" : "failed",
+            emailSentAt: new Date(),
+            endedAt: new Date()
+          });
+
+          const message = emailSent
+            ? `Great! We've sent the return shipping label to ${emailOnFile}. Please check your inbox and print the label. Thank you!`
+            : "We're sorry, there was an error sending the email. Please contact our support team for assistance.";
+          
+          const twiml = generateTwiML(message);
+          res.type("text/xml");
+          res.send(twiml);
+        }
+        return;
+      }
+
+      if (normalizedDigit === "5") {
+        console.log("[Device Recovery] Customer wants to use different email");
+        
+        const gatherUrl = `${baseUrl}/api/twilio/device-recovery/email-entry`;
+        const message = "Please say your email address clearly after the beep, then press pound.";
+        
+        const twiml = generateTwiML(message, gatherUrl);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-confirm?email=${encodeURIComponent(emailOnFile)}`;
+      const message = "Sorry, I didn't understand. Say or press 4 to confirm the email address, or say or press 5 to use a different email.";
+      
+      const twiml = generateTwiML(message, confirmUrl);
+      res.type("text/xml");
+      res.send(twiml);
+
+    } catch (error) {
+      console.error("[Device Recovery] Error in email-confirm:", error);
+      const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
+  app.post("/api/twilio/device-recovery/email-entry", async (req, res) => {
+    try {
+      console.log("[Device Recovery] POST request received to email-entry");
+      
+      const speechResult = req.body.SpeechResult;
+      const callSid = req.body.CallSid;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+
+      console.log(`[Device Recovery] Email spoken: ${speechResult}`);
+
+      if (speechResult) {
+        const email = speechResult.toLowerCase().replace(/\s+/g, "");
+        
+        const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-send?email=${encodeURIComponent(email)}`;
+        const message = `You said ${email}. Say or press star to confirm, or say or press 9 to re-enter.`;
+        
+        const twiml = generateTwiML(message, confirmUrl);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      const gatherUrl = `${baseUrl}/api/twilio/device-recovery/email-entry`;
+      const message = "Sorry, I didn't catch that. Please say your email address clearly, then press pound.";
+      
+      const twiml = generateTwiML(message, gatherUrl);
+      res.type("text/xml");
+      res.send(twiml);
+
+    } catch (error) {
+      console.error("[Device Recovery] Error in email-entry:", error);
+      const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
+  app.post("/api/twilio/device-recovery/email-send", async (req, res) => {
+    try {
+      console.log("[Device Recovery] POST request received to email-send");
+      
+      const digit = req.body.Digits || req.body.SpeechResult;
+      const callSid = req.body.CallSid;
+      const emailAddress = req.query.email as string;
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+
+      const speechToDigit: Record<string, string> = {
+        "star": "*", "*": "*", "nine": "9", "9": "9"
+      };
+      const normalizedDigit = speechToDigit[digit?.toLowerCase()] || digit;
+
+      if (normalizedDigit === "*") {
+        console.log(`[Device Recovery] Sending email to: ${emailAddress}`);
+        
+        const callLogs = await storage.getCallLogs();
+        const callLog = callLogs.find(log => log.callSid === callSid);
+        
+        if (callLog) {
+          const contact = await storage.getContact(callLog.contactId);
+          const rslUrl = contact?.rslUrl || "https://example.com/rsl-placeholder";
+          
+          const { subject, html } = generateRSLEmail(contact?.name || "", rslUrl);
+          const emailSent = await sendEmail(emailAddress, subject, html);
+
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Email Sent",
+            outcome: "rsl_emailed",
+            emailSent,
+            emailDeliveryStatus: emailSent ? "sent" : "failed",
+            emailSentAt: new Date(),
+            endedAt: new Date()
+          });
+
+          const message = emailSent
+            ? `Perfect! We've sent the return shipping label to ${emailAddress}. Please check your inbox. Thank you!`
+            : "We're sorry, there was an error sending the email. Please contact our support team.";
+          
+          const twiml = generateTwiML(message);
+          res.type("text/xml");
+          res.send(twiml);
+        }
+        return;
+      }
+
+      if (normalizedDigit === "9") {
+        console.log("[Device Recovery] Customer wants to re-enter email");
+        
+        const gatherUrl = `${baseUrl}/api/twilio/device-recovery/email-entry`;
+        const message = "No problem. Please say your email address clearly, then press pound.";
+        
+        const twiml = generateTwiML(message, gatherUrl);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-send?email=${encodeURIComponent(emailAddress)}`;
+      const message = "Sorry, I didn't understand. Say or press star to confirm, or say or press 9 to re-enter your email.";
+      
+      const twiml = generateTwiML(message, confirmUrl);
+      res.type("text/xml");
+      res.send(twiml);
+
+    } catch (error) {
+      console.error("[Device Recovery] Error in email-send:", error);
+      const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
   });
 
   const httpServer = createServer(app);

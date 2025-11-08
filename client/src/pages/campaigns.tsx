@@ -42,6 +42,7 @@ export default function Campaigns() {
     defaultValues: {
       name: "",
       description: "",
+      type: "training",
       status: "draft",
       ivrScript: "",
       voicemailMessage: "",
@@ -139,6 +140,7 @@ export default function Campaigns() {
     form.reset({
       name: campaign.name,
       description: campaign.description || "",
+      type: campaign.type || "training",
       status: campaign.status,
       ivrScript: campaign.ivrScript || "",
       voicemailMessage: campaign.voicemailMessage || "",
@@ -230,6 +232,27 @@ export default function Campaigns() {
                             data-testid="input-campaign-description"
                           />
                         </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="type"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Campaign Type</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-campaign-type">
+                              <SelectValue placeholder="Select campaign type" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value="training">Training Invitation</SelectItem>
+                            <SelectItem value="device_recovery">Device Recovery</SelectItem>
+                          </SelectContent>
+                        </Select>
                         <FormMessage />
                       </FormItem>
                     )}
