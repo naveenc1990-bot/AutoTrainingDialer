@@ -10,7 +10,11 @@ Preferred communication style: Simple, everyday language.
 
 ## Pending Integrations
 
-**Microsoft Outlook Calendar** - User prefers Outlook over Google Calendar for calendar integration. Integration requires user to complete Replit Outlook connector authorization flow (connector:ccfg_outlook_01K4BBCKRJKP82N3PYQPZQ6DAK). Once authorized, will enable real-time calendar sync and automatic event creation for scheduled appointments.
+**Microsoft Outlook (Calendar + Email)** - User organization (Bridgestone) requires IT admin approval for Outlook connector (connector:ccfg_outlook_01K4BBCKRJKP82N3PYQPZQ6DAK). Awaiting management approval followed by IT authorization. Once approved, will enable:
+1. Email delivery for RSL (Return Shipping Labels) via corporate Microsoft account
+2. Real-time calendar sync and automatic event creation for training appointments
+
+**Current Temporary Setup (Demo)** - Using SendGrid free tier (100 emails/day) for Device Recovery RSL email delivery. Configured with SENDGRID_API_KEY and FROM_EMAIL secrets. This enables full demo functionality while awaiting Microsoft Outlook corporate approval.
 
 ## Recent Updates (November 2025)
 
