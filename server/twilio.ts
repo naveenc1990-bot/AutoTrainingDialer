@@ -62,20 +62,28 @@ export async function sendSMS(to: string, message: string): Promise<boolean> {
   }
 }
 
-export function generateTwiML(message: string, gatherUrl?: string): string {
+export function generateTwiML(message: string, gatherUrl?: string, collectPhoneNumber?: boolean): string {
   const VoiceResponse = twilio.twiml.VoiceResponse;
   const twiml = new VoiceResponse();
 
   if (gatherUrl) {
-    const gather = twiml.gather({
-      input: ["dtmf", "speech"],
-      numDigits: 1,
+    const gatherOptions: any = {
+      input: ["dtmf"],
       action: gatherUrl,
       method: "POST",
-      timeout: 10,
-      speechTimeout: "auto",
-      hints: "one, two, three, 1, 2, 3"
-    });
+      timeout: 10
+    };
+
+    if (collectPhoneNumber) {
+      gatherOptions.finishOnKey = "#";
+    } else {
+      gatherOptions.input = ["dtmf", "speech"];
+      gatherOptions.numDigits = 1;
+      gatherOptions.speechTimeout = "auto";
+      gatherOptions.hints = "one, two, three, 1, 2, 3, four, 4, five, 5";
+    }
+
+    const gather = twiml.gather(gatherOptions);
     gather.say(message);
   } else {
     twiml.say(message);

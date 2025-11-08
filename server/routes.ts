@@ -290,33 +290,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const callLog = callLogs.find(log => log.callSid === callSid);
 
       if (digit === "1") {
-        const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
-        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
-        
-        console.log(`[IVR] Attempting to send SMS to ${phoneNumber}`);
-        let smsSent = false;
-        try {
-          smsSent = await sendSMS(phoneNumber, smsMessage);
-          console.log(`[IVR] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
-        } catch (error) {
-          console.error("[IVR] Failed to send SMS:", error);
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, { 
+            ivrPath: "interested"
+          });
         }
 
-      if (callLog) {
-        await storage.updateCallLog(callLog.id, { 
-          ivrPath: "interested",
-          outcome: smsSent ? "accepted" : "accepted-sms-failed"
-        });
-      }
-
-      const twiml = generateTwiML(
-        smsSent 
-          ? "Thank you! You will receive a text message shortly with a link to book your training slot at your convenience. We look forward to training you. Goodbye!"
-          : "Thank you for your interest in training! Unfortunately, we couldn't send you the booking link via text message. Please contact us directly to schedule your training session. Goodbye."
-      );
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const confirmUrl = `${baseUrl}/api/twilio/gather-phone-confirm`;
+        
+        const twiml = generateTwiML(
+          `Is this your mobile number? Will you receive text if we send a message on this number? If yes, press 4. If not, press 5 and enter your number.`,
+          confirmUrl
+        );
       
-      res.type("text/xml");
-      res.send(twiml);
+        res.type("text/xml");
+        res.send(twiml);
     } else if (digit === "2") {
       const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
       const smsMessage = `Thank you for your time! Here's the training booking link in case you need it in the future: ${outlookBookingLink}`;
@@ -396,6 +386,195 @@ export async function registerRoutes(app: Express): Promise<Server> {
     
     res.type("text/xml");
     res.send(twiml);
+  });
+
+  app.post("/api/twilio/gather-phone-confirm", async (req, res) => {
+    try {
+      console.log("[IVR] POST request received to gather-phone-confirm");
+      const digit = req.body.Digits;
+      const callSid = req.body.CallSid;
+      const phoneNumber = req.body.To;
+
+      console.log(`[IVR] Phone confirm - Digit: ${digit}, CallSid: ${callSid}`);
+
+      if (digit === "4") {
+        const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
+        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
+        
+        console.log(`[IVR] Sending SMS to confirmed number: ${phoneNumber}`);
+        let smsSent = false;
+        try {
+          smsSent = await sendSMS(phoneNumber, smsMessage);
+          console.log(`[IVR] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+        } catch (error) {
+          console.error("[IVR] Failed to send SMS:", error);
+        }
+
+        const callLogs = await storage.getCallLogs();
+        const callLog = callLogs.find(log => log.callSid === callSid);
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, { 
+            outcome: smsSent ? "accepted" : "accepted-sms-failed"
+          });
+        }
+
+        const twiml = generateTwiML(
+          smsSent 
+            ? "Thank you! You will receive a text message shortly with a link to book your training slot at your convenience. We look forward to training you. Goodbye!"
+            : "Thank you for your interest in training! Unfortunately, we couldn't send you the booking link via text message. Please contact us directly to schedule your training session. Goodbye."
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+      } else if (digit === "5") {
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const newNumberUrl = `${baseUrl}/api/twilio/gather-new-number`;
+        
+        const twiml = generateTwiML(
+          "Please enter your mobile number followed by the pound key.",
+          newNumberUrl,
+          true
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+      } else {
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const confirmUrl = `${baseUrl}/api/twilio/gather-phone-confirm`;
+        
+        const twiml = generateTwiML(
+          "Invalid selection. Press 4 if this is your mobile number, or press 5 to enter a different number.",
+          confirmUrl
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+      }
+    } catch (error) {
+      console.error("[IVR] Error in gather-phone-confirm handler:", error);
+      const errorTwiml = generateTwiML("We're sorry, an application error occurred. Please try again later. Goodbye.");
+      res.type("text/xml");
+      res.send(errorTwiml);
+    }
+  });
+
+  app.post("/api/twilio/gather-new-number", async (req, res) => {
+    try {
+      console.log("[IVR] POST request received to gather-new-number");
+      const enteredNumber = req.body.Digits;
+      const callSid = req.body.CallSid;
+
+      console.log(`[IVR] New number entered: ${enteredNumber}, CallSid: ${callSid}`);
+
+      if (!enteredNumber || enteredNumber.length < 10) {
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const newNumberUrl = `${baseUrl}/api/twilio/gather-new-number`;
+        
+        const twiml = generateTwiML(
+          "Invalid number. Please enter a valid mobile number followed by the pound key.",
+          newNumberUrl,
+          true
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+      const confirmUrl = `${baseUrl}/api/twilio/gather-number-confirm?number=${enteredNumber}`;
+      
+      const digitsSpoken = enteredNumber.split('').join(', ');
+      const twiml = generateTwiML(
+        `You entered: ${digitsSpoken}. Press star to confirm, or press 9 to re-enter.`,
+        confirmUrl
+      );
+      
+      res.type("text/xml");
+      res.send(twiml);
+    } catch (error) {
+      console.error("[IVR] Error in gather-new-number handler:", error);
+      const errorTwiml = generateTwiML("We're sorry, an application error occurred. Please try again later. Goodbye.");
+      res.type("text/xml");
+      res.send(errorTwiml);
+    }
+  });
+
+  app.post("/api/twilio/gather-number-confirm", async (req, res) => {
+    try {
+      console.log("[IVR] POST request received to gather-number-confirm");
+      const digit = req.body.Digits;
+      const callSid = req.body.CallSid;
+      const confirmedNumber = req.query.number as string;
+
+      console.log(`[IVR] Number confirmation - Digit: ${digit}, Number: ${confirmedNumber}`);
+
+      if (digit === "*") {
+        const formattedNumber = confirmedNumber.startsWith("+") ? confirmedNumber : `+${confirmedNumber}`;
+        const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
+        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
+        
+        console.log(`[IVR] Sending SMS to new number: ${formattedNumber}`);
+        let smsSent = false;
+        try {
+          smsSent = await sendSMS(formattedNumber, smsMessage);
+          console.log(`[IVR] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+        } catch (error) {
+          console.error("[IVR] Failed to send SMS:", error);
+        }
+
+        const callLogs = await storage.getCallLogs();
+        const callLog = callLogs.find(log => log.callSid === callSid);
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, { 
+            outcome: smsSent ? "accepted" : "accepted-sms-failed"
+          });
+        }
+
+        const twiml = generateTwiML(
+          smsSent 
+            ? "Thank you! You will receive a text message shortly with a link to book your training slot at your convenience. We look forward to training you. Goodbye!"
+            : "Thank you for your interest in training! Unfortunately, we couldn't send you the booking link via text message. Please contact us directly to schedule your training session. Goodbye."
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+      } else if (digit === "9") {
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const newNumberUrl = `${baseUrl}/api/twilio/gather-new-number`;
+        
+        const twiml = generateTwiML(
+          "Please enter your mobile number followed by the pound key.",
+          newNumberUrl,
+          true
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+      } else {
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const confirmUrl = `${baseUrl}/api/twilio/gather-number-confirm?number=${confirmedNumber}`;
+        
+        const twiml = generateTwiML(
+          "Invalid selection. Press star to confirm the number, or press 9 to re-enter.",
+          confirmUrl
+        );
+        
+        res.type("text/xml");
+        res.send(twiml);
+      }
+    } catch (error) {
+      console.error("[IVR] Error in gather-number-confirm handler:", error);
+      const errorTwiml = generateTwiML("We're sorry, an application error occurred. Please try again later. Goodbye.");
+      res.type("text/xml");
+      res.send(errorTwiml);
+    }
   });
 
   app.post("/api/twilio/gather-date", async (req, res) => {
