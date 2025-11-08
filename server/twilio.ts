@@ -68,11 +68,13 @@ export function generateTwiML(message: string, gatherUrl?: string): string {
 
   if (gatherUrl) {
     const gather = twiml.gather({
-      input: ["dtmf"],
+      input: ["dtmf", "speech"],
       numDigits: 1,
       action: gatherUrl,
       method: "POST",
-      timeout: 10
+      timeout: 10,
+      speechTimeout: "auto",
+      hints: "one, two, three, 1, 2, 3"
     });
     gather.say(message);
   } else {
