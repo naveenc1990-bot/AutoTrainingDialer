@@ -930,16 +930,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           if (emailOnFile) {
             const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-confirm?email=${encodeURIComponent(emailOnFile)}`;
-            const message = `We have the email address ${emailOnFile} on file. Say or press 4 to confirm this email address, or say or press 5 to use a different email address.`;
+            const message = `We have the email address ${emailOnFile} on file. Press 1 to confirm and receive the shipping label, or press 2 to speak with our support team if you need to update your email address.`;
             
             const twiml = generateTwiML(message, confirmUrl);
             res.type("text/xml");
             res.send(twiml);
           } else {
-            const message = "Please say your email address clearly after the beep, then press pound.";
-            const gatherUrl = `${baseUrl}/api/twilio/device-recovery/email-entry`;
+            const message = "We don't have an email address on file. Please press 2 to speak with our support team to provide your email address.";
+            const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-confirm?email=`;
             
-            const twiml = generateTwiML(message, gatherUrl);
+            const twiml = generateTwiML(message, confirmUrl);
             res.type("text/xml");
             res.send(twiml);
           }
@@ -1043,11 +1043,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = `${protocol}://${req.get("host")}`;
 
       const speechToDigit: Record<string, string> = {
-        "four": "4", "five": "5", "4": "4", "5": "5"
+        "one": "1", "two": "2", "1": "1", "2": "2"
       };
       const normalizedDigit = speechToDigit[digit?.toLowerCase()] || digit;
 
-      if (normalizedDigit === "4") {
+      if (normalizedDigit === "1") {
         console.log(`[Device Recovery] Email confirmed: ${emailOnFile}`);
         
         const callLogs = await storage.getCallLogs();
@@ -1080,20 +1080,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return;
       }
 
-      if (normalizedDigit === "5") {
-        console.log("[Device Recovery] Customer wants to use different email");
+      if (normalizedDigit === "2") {
+        console.log("[Device Recovery] Transferring to support team");
         
-        const gatherUrl = `${baseUrl}/api/twilio/device-recovery/email-entry`;
-        const message = "Please say your email address clearly after the beep, then press pound.";
+        const callLogs = await storage.getCallLogs();
+        const callLog = callLogs.find(log => log.callSid === callSid);
         
-        const twiml = generateTwiML(message, gatherUrl);
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Transfer to Support",
+            outcome: "transferred_to_support",
+            endedAt: new Date()
+          });
+        }
+
+        const VoiceResponse = twilio.twiml.VoiceResponse;
+        const twiml = new VoiceResponse();
+        
+        twiml.say("I'm transferring you to an agent, please hold. This may take 1 to 2 minutes. I've already provided your details to our support agent so they can help you update your email address directly.");
+        
+        const dial = twiml.dial({
+          action: `${baseUrl}/api/twilio/device-recovery/transfer-complete`,
+          timeout: 120
+        });
+        
+        dial.number({
+          url: `${baseUrl}/api/twilio/device-recovery/agent-whisper`
+        }, "+919980999498");
+        
         res.type("text/xml");
-        res.send(twiml);
+        res.send(twiml.toString());
         return;
       }
 
       const confirmUrl = `${baseUrl}/api/twilio/device-recovery/email-confirm?email=${encodeURIComponent(emailOnFile)}`;
-      const message = "Sorry, I didn't understand. Say or press 4 to confirm the email address, or say or press 5 to use a different email.";
+      const message = "Sorry, I didn't understand. Press 1 to confirm the email address, or press 2 to speak with our support team.";
       
       const twiml = generateTwiML(message, confirmUrl);
       res.type("text/xml");
@@ -1102,6 +1123,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("[Device Recovery] Error in email-confirm:", error);
       const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
+  app.post("/api/twilio/device-recovery/agent-whisper", async (req, res) => {
+    try {
+      console.log("[Device Recovery] POST request received to agent-whisper");
+      
+      const VoiceResponse = twilio.twiml.VoiceResponse;
+      const twiml = new VoiceResponse();
+      
+      twiml.say("Customer on the line wants to update their email address to receive the return shipping label.");
+      
+      res.type("text/xml");
+      res.send(twiml.toString());
+    } catch (error) {
+      console.error("[Device Recovery] Error in agent-whisper:", error);
+      res.type("text/xml");
+      res.send("<Response></Response>");
+    }
+  });
+
+  app.post("/api/twilio/device-recovery/transfer-complete", async (req, res) => {
+    try {
+      console.log("[Device Recovery] POST request received to transfer-complete");
+      console.log("[Device Recovery] Dial status:", req.body.DialCallStatus);
+      
+      const dialStatus = req.body.DialCallStatus;
+      const VoiceResponse = twilio.twiml.VoiceResponse;
+      const twiml = new VoiceResponse();
+      
+      if (dialStatus === "completed") {
+        twiml.say("Thank you for calling. Goodbye.");
+      } else if (dialStatus === "busy" || dialStatus === "no-answer") {
+        twiml.say("We're sorry, our support team is currently unavailable. Please try again later or call us directly. Goodbye.");
+      } else {
+        twiml.say("We're sorry, we couldn't connect you to our support team. Please call us directly. Goodbye.");
+      }
+      
+      res.type("text/xml");
+      res.send(twiml.toString());
+    } catch (error) {
+      console.error("[Device Recovery] Error in transfer-complete:", error);
+      const twiml = generateTwiML("Thank you for calling. Goodbye.");
       res.type("text/xml");
       res.send(twiml);
     }
