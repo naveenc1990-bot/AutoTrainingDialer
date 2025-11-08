@@ -318,14 +318,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.type("text/xml");
       res.send(twiml);
     } else if (digit === "2") {
+      const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
+      const smsMessage = `Thank you for your time! Here's the training booking link in case you need it in the future: ${outlookBookingLink}`;
+      
+      console.log(`[IVR] Option 2 - Attempting to send SMS to ${phoneNumber}`);
+      let smsSent = false;
+      try {
+        smsSent = await sendSMS(phoneNumber, smsMessage);
+        console.log(`[IVR] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+      } catch (error) {
+        console.error("[IVR] Failed to send SMS:", error);
+      }
+
       if (callLog) {
         await storage.updateCallLog(callLog.id, { 
           ivrPath: "not-interested",
-          outcome: "declined"
+          outcome: smsSent ? "declined-link-sent" : "declined"
         });
       }
 
-      const twiml = generateTwiML("Thank you for your time. Goodbye.");
+      const twiml = generateTwiML(
+        smsSent 
+          ? "Thank you for your time. We will send you the link via text to book your training slot in case you need it in the future. Goodbye."
+          : "Thank you for your time. Goodbye."
+      );
       
       res.type("text/xml");
       res.send(twiml);
