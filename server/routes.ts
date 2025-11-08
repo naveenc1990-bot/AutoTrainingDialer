@@ -278,10 +278,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Map speech to digit
       let digit = digitInput;
       if (speechResult) {
-        const speech = speechResult.toLowerCase().trim();
-        if (speech.includes("one") || speech === "1") digit = "1";
-        else if (speech.includes("two") || speech === "2") digit = "2";
-        else if (speech.includes("three") || speech === "3") digit = "3";
+        const speech = speechResult.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
+        if (speech.includes("one") || speech.includes("1")) digit = "1";
+        else if (speech.includes("two") || speech.includes("2")) digit = "2";
+        else if (speech.includes("three") || speech.includes("3")) digit = "3";
       }
 
       console.log(`[IVR] Interpreted selection: ${digit}`);
