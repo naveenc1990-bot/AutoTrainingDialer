@@ -1,39 +1,32 @@
-import nodemailer from "nodemailer";
+import sgMail from "@sendgrid/mail";
 
-let transporter: nodemailer.Transporter | null = null;
+const sendgridApiKey = process.env.SENDGRID_API_KEY;
+const fromEmail = process.env.FROM_EMAIL || "noreply@azuga.com";
 
-const emailUser = process.env.EMAIL_USER;
-const emailPass = process.env.EMAIL_PASS;
-const emailHost = process.env.EMAIL_HOST || "smtp.gmail.com";
-const emailPort = process.env.EMAIL_PORT ? parseInt(process.env.EMAIL_PORT) : 587;
+let emailConfigured = false;
 
-if (emailUser && emailPass) {
-  transporter = nodemailer.createTransport({
-    host: emailHost,
-    port: emailPort,
-    secure: emailPort === 465,
-    auth: {
-      user: emailUser,
-      pass: emailPass,
-    },
-  });
+if (sendgridApiKey) {
+  sgMail.setApiKey(sendgridApiKey);
+  emailConfigured = true;
+  console.log("SendGrid email service initialized");
 } else {
-  console.warn("Email credentials not configured. Email features will not work.");
+  console.warn("SENDGRID_API_KEY not configured. Email features will not work.");
 }
 
 export async function sendEmail(to: string, subject: string, html: string): Promise<boolean> {
-  if (!transporter) {
+  if (!emailConfigured) {
     console.warn("Email not configured, skipping email send");
     return false;
   }
 
   try {
-    await transporter.sendMail({
-      from: emailUser,
+    await sgMail.send({
       to,
+      from: fromEmail,
       subject,
       html,
     });
+    console.log(`Email sent successfully to ${to}`);
     return true;
   } catch (error) {
     console.error("Error sending email:", error);
