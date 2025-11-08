@@ -1135,6 +1135,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const VoiceResponse = twilio.twiml.VoiceResponse;
       const twiml = new VoiceResponse();
       
+      twiml.pause({ length: 15 });
       twiml.say("Customer on the line wants to update their email address to receive the return shipping label.");
       
       res.type("text/xml");
