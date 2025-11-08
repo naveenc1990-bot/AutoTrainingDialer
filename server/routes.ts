@@ -1,5 +1,6 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import path from "path";
 import { storage } from "./storage";
 import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema } from "@shared/schema";
 import { makeCall, sendSMS, generateTwiML, generateVoicemailTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
@@ -1217,6 +1218,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.type("text/xml");
       res.send(twiml);
     }
+  });
+
+  // Serve demo RSL PDF
+  app.get("/api/demo-rsl.pdf", (req, res) => {
+    const pdfPath = path.resolve(import.meta.dirname, "..", "attached_assets", "01352191_1762571074479.pdf");
+    res.sendFile(pdfPath);
   });
 
   const httpServer = createServer(app);
