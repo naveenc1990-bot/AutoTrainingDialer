@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { StatsCard } from "@/components/stats-card";
-import { Phone, Calendar, CheckCircle, XCircle, Users, PhoneCall, Plus } from "lucide-react";
+import { Phone, Calendar, CheckCircle, XCircle, Users, PhoneCall, Plus, Download } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -69,6 +69,35 @@ export default function Dashboard() {
   const recentCalls = callLogs.slice(0, 10);
 
   const isLoading = campaignsLoading || callLogsLoading || appointmentsLoading;
+
+  const exportCallLogs = () => {
+    if (callLogs.length === 0) return;
+    
+    const headers = ["Campaign", "Phone", "Status", "Outcome", "Duration", "AMD", "Started"].join(",");
+    const rows = callLogs.map(log => {
+      const campaign = campaigns.find(c => c.id === log.campaignId);
+      return [
+        campaign?.name || "N/A",
+        log.phoneNumber,
+        log.status,
+        log.outcome || "N/A",
+        log.duration || 0,
+        log.answeringMachineDetection || "N/A",
+        new Date(log.startedAt).toLocaleString()
+      ].map(val => 
+        typeof val === "string" && val.includes(",") ? `"${val}"` : val
+      ).join(",");
+    });
+    const csv = [headers, ...rows].join("\n");
+    
+    const blob = new Blob([csv], { type: "text/csv" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `call-logs-${new Date().toISOString().split("T")[0]}.csv`;
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
 
   const createAppointmentMutation = useMutation({
     mutationFn: async () => {
@@ -180,8 +209,18 @@ export default function Dashboard() {
 
         <div className="grid gap-6 lg:grid-cols-2">
           <Card>
-            <CardHeader>
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-4">
               <CardTitle className="text-lg font-medium">Recent Call Activity</CardTitle>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={exportCallLogs}
+                disabled={callLogs.length === 0}
+                data-testid="button-export-calls-dashboard"
+              >
+                <Download className="mr-2 h-4 w-4" />
+                Export CSV
+              </Button>
             </CardHeader>
             <CardContent>
               {isLoading ? (
