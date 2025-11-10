@@ -1,11 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { StatsCard } from "@/components/stats-card";
-import { Phone, Calendar, CheckCircle, XCircle, Users, PhoneCall, Plus, Download } from "lucide-react";
+import { Phone, Calendar, CheckCircle, XCircle, Users, PhoneCall, Plus, Download, Filter } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import type { CallLog, Campaign, Appointment } from "@shared/schema";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -27,6 +34,7 @@ export default function Dashboard() {
   const [name, setName] = useState("");
   const [date, setDate] = useState("");
   const [timeSlot, setTimeSlot] = useState("");
+  const [selectedCampaign, setSelectedCampaign] = useState("all");
   const { toast } = useToast();
   const { data: campaigns = [], isLoading: campaignsLoading } = useQuery<Campaign[]>({
     queryKey: ["/api/campaigns"],
@@ -40,10 +48,22 @@ export default function Dashboard() {
     queryKey: ["/api/appointments"],
   });
 
+  // Filter data based on selected campaign
+  const filteredCallLogs = selectedCampaign === "all" 
+    ? callLogs 
+    : callLogs.filter(log => log.campaignId === selectedCampaign);
+  
+  const filteredAppointments = selectedCampaign === "all"
+    ? appointments
+    : appointments.filter(apt => {
+        const callLog = callLogs.find(log => log.phoneNumber === apt.phoneNumber);
+        return callLog?.campaignId === selectedCampaign;
+      });
+
   const activeCampaigns = campaigns.filter(c => c.status === "active").length;
-  const totalCalls = callLogs.length;
-  const scheduledAppointments = appointments.filter(a => a.status === "scheduled").length;
-  const completedCalls = callLogs.filter(c => c.status === "completed").length;
+  const totalCalls = filteredCallLogs.length;
+  const scheduledAppointments = filteredAppointments.filter(a => a.status === "scheduled").length;
+  const completedCalls = filteredCallLogs.filter(c => c.status === "completed").length;
   
   const successfulOutcomes = [
     "accepted", 
@@ -59,22 +79,22 @@ export default function Dashboard() {
   const unsuccessfulOutcomes = ["declined", "do-not-call"];
   const abandonedOutcomes = ["abandoned"];
   
-  const successfulCalls = callLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
-  const declinedCalls = callLogs.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
-  const abandonedCalls = callLogs.filter(c => abandonedOutcomes.includes(c.outcome || "")).length;
+  const successfulCalls = filteredCallLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
+  const declinedCalls = filteredCallLogs.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
+  const abandonedCalls = filteredCallLogs.filter(c => abandonedOutcomes.includes(c.outcome || "")).length;
 
   const answeredCalls = successfulCalls + declinedCalls + abandonedCalls;
   const successRate = answeredCalls > 0 ? Math.round((successfulCalls / answeredCalls) * 100) : 0;
 
-  const recentCalls = callLogs.slice(0, 10);
+  const recentCalls = filteredCallLogs.slice(0, 10);
 
   const isLoading = campaignsLoading || callLogsLoading || appointmentsLoading;
 
   const exportCallLogs = () => {
-    if (callLogs.length === 0) return;
+    if (filteredCallLogs.length === 0) return;
     
     const headers = ["Campaign", "Phone", "Status", "Outcome", "Duration", "AMD", "Started"].join(",");
-    const rows = callLogs.map(log => {
+    const rows = filteredCallLogs.map(log => {
       const campaign = campaigns.find(c => c.id === log.campaignId);
       return [
         campaign?.name || "N/A",
@@ -165,6 +185,28 @@ export default function Dashboard() {
           </div>
         </div>
 
+        <div className="flex items-center gap-2">
+          <Filter className="h-4 w-4 text-muted-foreground" />
+          <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
+            <SelectTrigger className="w-[250px]" data-testid="select-campaign-dashboard">
+              <SelectValue placeholder="All campaigns" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All campaigns</SelectItem>
+              {campaigns.map((campaign) => (
+                <SelectItem key={campaign.id} value={campaign.id}>
+                  {campaign.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {selectedCampaign !== "all" && (
+            <p className="text-sm text-muted-foreground">
+              Showing data for selected campaign
+            </p>
+          )}
+        </div>
+
         {isLoading ? (
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
             {[...Array(4)].map((_, i) => (
@@ -215,7 +257,7 @@ export default function Dashboard() {
                 variant="outline" 
                 size="sm" 
                 onClick={exportCallLogs}
-                disabled={callLogs.length === 0}
+                disabled={filteredCallLogs.length === 0}
                 data-testid="button-export-calls-dashboard"
               >
                 <Download className="mr-2 h-4 w-4" />
@@ -377,7 +419,7 @@ export default function Dashboard() {
                     </div>
                   ))}
                 </div>
-              ) : appointments.filter(a => a.status === "scheduled").length === 0 ? (
+              ) : filteredAppointments.filter(a => a.status === "scheduled").length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center">
                   <Calendar className="mb-4 h-12 w-12 text-muted-foreground opacity-50" />
                   <p className="text-sm text-muted-foreground">No appointments scheduled</p>
@@ -387,7 +429,7 @@ export default function Dashboard() {
                 </div>
               ) : (
                 <div className="space-y-4">
-                  {appointments
+                  {filteredAppointments
                     .filter(a => a.status === "scheduled")
                     .slice(0, 5)
                     .map((apt) => (
