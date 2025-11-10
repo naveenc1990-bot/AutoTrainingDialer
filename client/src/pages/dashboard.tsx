@@ -47,7 +47,8 @@ export default function Dashboard() {
   const acceptedCalls = callLogs.filter(c => c.outcome === "accepted").length;
   const declinedCalls = callLogs.filter(c => c.outcome === "declined").length;
 
-  const successRate = totalCalls > 0 ? Math.round((acceptedCalls / totalCalls) * 100) : 0;
+  const answeredCalls = acceptedCalls + declinedCalls;
+  const successRate = answeredCalls > 0 ? Math.round((acceptedCalls / answeredCalls) * 100) : 0;
 
   const recentCalls = callLogs.slice(0, 10);
 

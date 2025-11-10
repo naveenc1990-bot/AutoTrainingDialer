@@ -103,7 +103,8 @@ export default function Reports() {
   const acceptedCalls = filteredLogs.filter(c => c.outcome === "accepted").length;
   const declinedCalls = filteredLogs.filter(c => c.outcome === "declined").length;
   const noAnswerCalls = filteredLogs.filter(c => c.outcome === "no-answer").length;
-  const successRate = totalCalls > 0 ? ((acceptedCalls / totalCalls) * 100).toFixed(1) : "0";
+  const answeredCalls = acceptedCalls + declinedCalls;
+  const successRate = answeredCalls > 0 ? ((acceptedCalls / answeredCalls) * 100).toFixed(1) : "0";
 
   const outcomeData = [
     { name: "Accepted", value: acceptedCalls, color: "hsl(var(--chart-2))" },
