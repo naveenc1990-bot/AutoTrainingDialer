@@ -790,8 +790,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           updates.duration = parseInt(callDuration);
         }
         if (!callLog.outcome) {
-          updates.outcome = "no-answer";
+          updates.outcome = "abandoned";
         }
+      } else if (callStatus === "no-answer" || callStatus === "busy" || callStatus === "failed" || callStatus === "canceled") {
+        updates.outcome = "no-answer";
+        updates.endedAt = new Date();
       }
 
       await storage.updateCallLog(callLog.id, updates);

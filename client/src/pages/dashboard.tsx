@@ -57,12 +57,14 @@ export default function Dashboard() {
   ];
   
   const unsuccessfulOutcomes = ["declined", "do-not-call"];
+  const abandonedOutcomes = ["abandoned"];
   
-  const acceptedCalls = callLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
+  const successfulCalls = callLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
   const declinedCalls = callLogs.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
+  const abandonedCalls = callLogs.filter(c => abandonedOutcomes.includes(c.outcome || "")).length;
 
-  const answeredCalls = acceptedCalls + declinedCalls;
-  const successRate = answeredCalls > 0 ? Math.round((acceptedCalls / answeredCalls) * 100) : 0;
+  const answeredCalls = successfulCalls + declinedCalls + abandonedCalls;
+  const successRate = answeredCalls > 0 ? Math.round((successfulCalls / answeredCalls) * 100) : 0;
 
   const recentCalls = callLogs.slice(0, 10);
 
@@ -171,7 +173,7 @@ export default function Dashboard() {
               title="Success Rate"
               value={`${successRate}%`}
               icon={CheckCircle}
-              description={`${acceptedCalls} successful, ${declinedCalls} declined`}
+              description={`${successfulCalls} successful, ${declinedCalls} declined, ${abandonedCalls} abandoned`}
             />
           </div>
         )}
@@ -223,6 +225,9 @@ export default function Dashboard() {
                               <XCircle className="mr-1 h-3 w-3" />
                               Declined
                             </Badge>
+                          )}
+                          {abandonedOutcomes.includes(call.outcome || "") && (
+                            <Badge variant="secondary">Abandoned</Badge>
                           )}
                           {call.outcome === "no-answer" && (
                             <Badge variant="secondary">No Answer</Badge>

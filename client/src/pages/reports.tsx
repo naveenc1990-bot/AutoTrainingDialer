@@ -113,16 +113,19 @@ export default function Reports() {
   ];
   
   const unsuccessfulOutcomes = ["declined", "do-not-call"];
+  const abandonedOutcomes = ["abandoned"];
   
-  const acceptedCalls = filteredLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
+  const successfulCalls = filteredLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
   const declinedCalls = filteredLogs.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
+  const abandonedCalls = filteredLogs.filter(c => abandonedOutcomes.includes(c.outcome || "")).length;
   const noAnswerCalls = filteredLogs.filter(c => c.outcome === "no-answer").length;
-  const answeredCalls = acceptedCalls + declinedCalls;
-  const successRate = answeredCalls > 0 ? ((acceptedCalls / answeredCalls) * 100).toFixed(1) : "0";
+  const answeredCalls = successfulCalls + declinedCalls + abandonedCalls;
+  const successRate = answeredCalls > 0 ? ((successfulCalls / answeredCalls) * 100).toFixed(1) : "0";
 
   const outcomeData = [
-    { name: "Successful", value: acceptedCalls, color: "hsl(var(--chart-2))" },
+    { name: "Successful", value: successfulCalls, color: "hsl(var(--chart-2))" },
     { name: "Declined", value: declinedCalls, color: "hsl(var(--destructive))" },
+    { name: "Abandoned", value: abandonedCalls, color: "hsl(var(--chart-4))" },
     { name: "No Answer", value: noAnswerCalls, color: "hsl(var(--muted))" },
   ];
 
@@ -130,7 +133,8 @@ export default function Reports() {
     const campaignCalls = filteredLogs.filter(log => log.campaignId === campaign.id);
     const successful = campaignCalls.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
     const declined = campaignCalls.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
-    const answered = successful + declined;
+    const abandoned = campaignCalls.filter(c => abandonedOutcomes.includes(c.outcome || "")).length;
+    const answered = successful + declined + abandoned;
     return {
       name: campaign.name.length > 20 ? campaign.name.substring(0, 20) + "..." : campaign.name,
       calls: campaignCalls.length,
@@ -232,7 +236,7 @@ export default function Reports() {
                 <CheckCircle className="h-5 w-5 text-chart-2" />
               </CardHeader>
               <CardContent>
-                <div className="text-3xl font-bold text-chart-2">{acceptedCalls}</div>
+                <div className="text-3xl font-bold text-chart-2">{successfulCalls}</div>
                 <p className="text-xs text-muted-foreground">{successRate}% success rate</p>
               </CardContent>
             </Card>
