@@ -44,8 +44,22 @@ export default function Dashboard() {
   const totalCalls = callLogs.length;
   const scheduledAppointments = appointments.filter(a => a.status === "scheduled").length;
   const completedCalls = callLogs.filter(c => c.status === "completed").length;
-  const acceptedCalls = callLogs.filter(c => c.outcome === "accepted").length;
-  const declinedCalls = callLogs.filter(c => c.outcome === "declined").length;
+  
+  const successfulOutcomes = [
+    "accepted", 
+    "accepted-sms-failed", 
+    "rsl_emailed", 
+    "already_shipped", 
+    "rsl_email_requested",
+    "declined-link-sent",
+    "transferred_to_support",
+    "callback_requested"
+  ];
+  
+  const unsuccessfulOutcomes = ["declined", "do-not-call"];
+  
+  const acceptedCalls = callLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
+  const declinedCalls = callLogs.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
 
   const answeredCalls = acceptedCalls + declinedCalls;
   const successRate = answeredCalls > 0 ? Math.round((acceptedCalls / answeredCalls) * 100) : 0;
@@ -157,7 +171,7 @@ export default function Dashboard() {
               title="Success Rate"
               value={`${successRate}%`}
               icon={CheckCircle}
-              description={`${acceptedCalls} accepted, ${declinedCalls} declined`}
+              description={`${acceptedCalls} successful, ${declinedCalls} declined`}
             />
           </div>
         )}
@@ -198,13 +212,13 @@ export default function Dashboard() {
                       <div className="flex-1 space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <p className="font-mono text-sm font-medium">{call.phoneNumber}</p>
-                          {call.outcome === "accepted" && (
+                          {successfulOutcomes.includes(call.outcome || "") && (
                             <Badge variant="default" className="bg-chart-2 text-white">
                               <CheckCircle className="mr-1 h-3 w-3" />
-                              Accepted
+                              Successful
                             </Badge>
                           )}
-                          {call.outcome === "declined" && (
+                          {unsuccessfulOutcomes.includes(call.outcome || "") && (
                             <Badge variant="destructive">
                               <XCircle className="mr-1 h-3 w-3" />
                               Declined

@@ -100,26 +100,42 @@ export default function Reports() {
   };
 
   const totalCalls = filteredLogs.length;
-  const acceptedCalls = filteredLogs.filter(c => c.outcome === "accepted").length;
-  const declinedCalls = filteredLogs.filter(c => c.outcome === "declined").length;
+  
+  const successfulOutcomes = [
+    "accepted", 
+    "accepted-sms-failed", 
+    "rsl_emailed", 
+    "already_shipped", 
+    "rsl_email_requested",
+    "declined-link-sent",
+    "transferred_to_support",
+    "callback_requested"
+  ];
+  
+  const unsuccessfulOutcomes = ["declined", "do-not-call"];
+  
+  const acceptedCalls = filteredLogs.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
+  const declinedCalls = filteredLogs.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
   const noAnswerCalls = filteredLogs.filter(c => c.outcome === "no-answer").length;
   const answeredCalls = acceptedCalls + declinedCalls;
   const successRate = answeredCalls > 0 ? ((acceptedCalls / answeredCalls) * 100).toFixed(1) : "0";
 
   const outcomeData = [
-    { name: "Accepted", value: acceptedCalls, color: "hsl(var(--chart-2))" },
+    { name: "Successful", value: acceptedCalls, color: "hsl(var(--chart-2))" },
     { name: "Declined", value: declinedCalls, color: "hsl(var(--destructive))" },
     { name: "No Answer", value: noAnswerCalls, color: "hsl(var(--muted))" },
   ];
 
   const campaignStats = campaigns.map(campaign => {
     const campaignCalls = filteredLogs.filter(log => log.campaignId === campaign.id);
-    const accepted = campaignCalls.filter(c => c.outcome === "accepted").length;
+    const successful = campaignCalls.filter(c => successfulOutcomes.includes(c.outcome || "")).length;
+    const declined = campaignCalls.filter(c => unsuccessfulOutcomes.includes(c.outcome || "")).length;
+    const answered = successful + declined;
     return {
       name: campaign.name.length > 20 ? campaign.name.substring(0, 20) + "..." : campaign.name,
       calls: campaignCalls.length,
-      accepted,
-      rate: campaignCalls.length > 0 ? ((accepted / campaignCalls.length) * 100).toFixed(0) : "0",
+      successful,
+      rate: answered > 0 ? ((successful / answered) * 100).toFixed(0) : "0",
     };
   });
 
@@ -212,7 +228,7 @@ export default function Reports() {
             </Card>
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
-                <p className="text-sm font-medium text-muted-foreground">Accepted</p>
+                <p className="text-sm font-medium text-muted-foreground">Successful</p>
                 <CheckCircle className="h-5 w-5 text-chart-2" />
               </CardHeader>
               <CardContent>
@@ -351,7 +367,7 @@ export default function Reports() {
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <p className="text-sm font-medium">{stat.name}</p>
                         <p className="text-sm text-muted-foreground">
-                          {stat.accepted} / {stat.calls} ({stat.rate}%)
+                          {stat.successful} successful ({stat.rate}% success rate)
                         </p>
                       </div>
                       <div className="h-2 overflow-hidden rounded-full bg-muted">
