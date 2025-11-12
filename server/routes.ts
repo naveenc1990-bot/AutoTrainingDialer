@@ -260,6 +260,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
           }
+        } else if (campaign.type === "sales") {
+          gatherUrl = `${baseUrl}/api/twilio/sales/gather-initial`;
+          message = "Hello, this is Azuga calling to share information about our GPS tracking solutions. Say or press 1 to schedule a live demo with our team. Say or press 2 to request a free trial device. Say or press 3 if you'd prefer we don't call again. Thank you!";
+          
+          if (campaign.ivrScript && campaign.ivrScript.trim()) {
+            message = campaign.ivrScript;
+          }
         } else {
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
