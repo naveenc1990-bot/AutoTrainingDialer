@@ -1297,6 +1297,145 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Sales Campaign IVR Handler
+  app.post("/api/twilio/sales/gather-initial", async (req, res) => {
+    try {
+      console.log("[Sales] POST request received to gather-initial");
+      console.log("[Sales] Request body:", JSON.stringify(req.body, null, 2));
+
+      const digitInput = req.body.Digits;
+      const speechResult = req.body.SpeechResult;
+      const callSid = req.body.CallSid;
+
+      console.log(`[Sales] Received - Digits: ${digitInput}, Speech: ${speechResult}`);
+
+      // Map speech to digit
+      let digit = digitInput;
+      if (speechResult) {
+        const speech = speechResult.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
+        if (speech.includes("one") || speech.includes("1")) digit = "1";
+        else if (speech.includes("two") || speech.includes("2")) digit = "2";
+        else if (speech.includes("three") || speech.includes("3")) digit = "3";
+      }
+
+      console.log(`[Sales] Interpreted selection: ${digit}`);
+
+      const callLogs = await storage.getCallLogs();
+      const callLog = callLogs.find(log => log.callSid === callSid);
+      
+      // Get customer's phone number from call log or fallback to From field
+      const phoneNumber = callLog?.phoneNumber ?? req.body.From;
+      console.log(`[Sales] Customer phone number: ${phoneNumber}`);
+
+      // Option 1: Book a demo
+      if (digit === "1") {
+        console.log("[Sales] Option 1 - Book demo selected");
+        
+        const demoBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
+        const smsMessage = `Thank you for your interest in Azuga! Here's your link to schedule a live demo with our team: ${demoBookingLink}`;
+        
+        let smsSent = false;
+        try {
+          smsSent = await sendSMS(phoneNumber, smsMessage);
+          console.log(`[Sales] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+        } catch (error) {
+          console.error("[Sales] Failed to send SMS:", error);
+        }
+
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 1 (Book Demo)",
+            outcome: smsSent ? "accepted" : "accepted-sms-failed",
+            endedAt: new Date()
+          });
+        }
+
+        const message = smsSent
+          ? "Perfect! We've sent you a text message with a link to book your demo. Our team looks forward to showing you Azuga's capabilities. Thank you!"
+          : "Thank you for your interest! We'll have our team reach out to you shortly to schedule your demo. Have a great day!";
+        
+        const twiml = generateTwiML(message);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      // Option 2: Request trial device
+      if (digit === "2") {
+        console.log("[Sales] Option 2 - Trial device selected");
+        
+        const trialSignupLink = "https://www.azuga.com/free-trial";
+        const smsMessage = `Great choice! Here's your link to sign up for a free Azuga trial device: ${trialSignupLink}. Fill out the form and we'll ship it right away!`;
+        
+        let smsSent = false;
+        try {
+          smsSent = await sendSMS(phoneNumber, smsMessage);
+          console.log(`[Sales] SMS send result: ${smsSent ? 'SUCCESS' : 'FAILED'}`);
+        } catch (error) {
+          console.error("[Sales] Failed to send SMS:", error);
+        }
+
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 2 (Trial Device)",
+            outcome: smsSent ? "accepted" : "accepted-sms-failed",
+            endedAt: new Date()
+          });
+        }
+
+        const message = smsSent
+          ? "Excellent! We've texted you a link to request your free trial device. Complete the form and we'll ship it to you. Thank you!"
+          : "Thank you for your interest! We'll have our team contact you about setting up your free trial. Have a great day!";
+        
+        const twiml = generateTwiML(message);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      // Option 3: Do not call
+      if (digit === "3") {
+        console.log("[Sales] Option 3 - Do not call selected");
+        
+        if (callLog) {
+          const contact = await storage.getContact(callLog.contactId);
+          if (contact) {
+            await storage.updateContact(contact.id, { doNotCall: true });
+          }
+
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 3 (DNC)",
+            outcome: "do-not-call",
+            endedAt: new Date()
+          });
+        }
+
+        const message = "Understood. We've removed you from our calling list. Thank you for your time.";
+        const twiml = generateTwiML(message);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      // Invalid input
+      console.log("[Sales] Invalid input received");
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/sales/gather-initial`;
+      
+      const message = "Sorry, I didn't catch that. Say or press 1 to book a demo, 2 for a trial device, or 3 if you prefer not to be called again.";
+      const twiml = generateTwiML(message, gatherUrl);
+      res.type("text/xml");
+      res.send(twiml);
+
+    } catch (error) {
+      console.error("[Sales] Error in gather-initial:", error);
+      const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
   // Serve demo RSL PDF
   app.get("/api/demo-rsl.pdf", (req, res) => {
     const pdfPath = path.resolve(import.meta.dirname, "..", "attached_assets", "01352191_1762571074479.pdf");
