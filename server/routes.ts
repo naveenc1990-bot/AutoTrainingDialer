@@ -319,10 +319,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const contacts = await storage.getContacts();
+      const callLogs = await storage.getCallLogs();
+      
+      // Get contacts in this campaign
       const campaignContacts = contacts.filter(c => c.campaignId === campaignId);
 
-      if (campaignContacts.length === 0) {
-        return res.status(400).json({ error: "No contacts in this campaign" });
+      // Filter out contacts who already accepted training (Option 1) in previous calls
+      // Get all phone numbers from campaign that have "accepted" outcome
+      const acceptedPhoneNumbers = new Set(
+        callLogs
+          .filter(log => log.outcome === "accepted")
+          .map(log => log.phoneNumber)
+      );
+      
+      // Only call contacts who haven't already accepted or have do_not_call = false
+      const contactsToCall = campaignContacts.filter(c => 
+        !acceptedPhoneNumbers.has(c.phoneNumber) && !c.doNotCall
+      );
+
+      if (contactsToCall.length === 0) {
+        return res.status(400).json({ error: "No eligible contacts to call (all have already accepted or opted out)" });
       }
 
       const protocol = req.get("x-forwarded-proto") || req.protocol;
@@ -330,11 +346,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = `${protocol}://${host}`;
       const callbackUrl = `${baseUrl}/api/twilio/voice`;
 
-      console.log(`[Bulk Call] Starting calls for ${campaignContacts.length} contacts in campaign ${campaignId}`);
+      console.log(`[Bulk Call] Starting calls for ${contactsToCall.length}/${campaignContacts.length} eligible contacts (${campaignContacts.length - contactsToCall.length} already accepted or opted out)`);
       
       // Sort contacts by timezone order: EST -> CST -> MST -> PST
       const timezoneOrder = { "EST": 1, "CST": 2, "MST": 3, "PST": 4 };
-      const sortedContacts = [...campaignContacts].sort((a, b) => {
+      const sortedContacts = [...contactsToCall].sort((a, b) => {
         const tzA = (timezoneOrder as any)[a.timezone || "EST"] || 5;
         const tzB = (timezoneOrder as any)[b.timezone || "EST"] || 5;
         return tzA - tzB;
@@ -377,11 +393,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const successCount = callResults.filter(r => r.success).length;
+      const skippedCount = campaignContacts.length - contactsToCall.length;
       
-      console.log(`[Bulk Call] Completed: ${successCount}/${campaignContacts.length} calls initiated`);
+      console.log(`[Bulk Call] Completed: ${successCount}/${contactsToCall.length} calls initiated (${skippedCount} skipped - already accepted or DNC)`);
       res.status(200).json({ 
         campaignId, 
         totalContacts: campaignContacts.length,
+        callableContacts: contactsToCall.length,
+        skippedCount,
         successCount,
         results: callResults 
       });

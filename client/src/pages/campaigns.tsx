@@ -570,6 +570,15 @@ export default function Campaigns() {
                   <Button
                     type="button"
                     variant="outline"
+                    onClick={() => setUploadedPhoneNumbers([])}
+                    disabled={uploadedPhoneNumbers.length === 0}
+                    data-testid="button-clear-upload"
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
                     onClick={() => { setUploadDialogOpen(false); setUploadedPhoneNumbers([]); }}
                     data-testid="button-cancel-upload"
                   >
