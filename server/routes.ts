@@ -72,6 +72,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.status(204).send();
   });
 
+  app.post("/api/campaigns/:id/bulk-contacts", async (req, res) => {
+    try {
+      const { phoneNumbers } = req.body;
+      if (!Array.isArray(phoneNumbers)) {
+        return res.status(400).json({ error: "phoneNumbers must be an array" });
+      }
+      
+      const campaign = await storage.getCampaign(req.params.id);
+      if (!campaign) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+
+      const contacts = await storage.createContactsBulk(phoneNumbers.map(phone => ({
+        phoneNumber: phone,
+        campaignId: campaign.id
+      })));
+
+      res.status(201).json({ count: contacts.length, contacts });
+    } catch (error) {
+      console.error("[Bulk Upload] Error:", error);
+      res.status(400).json({ error: "Invalid bulk data" });
+    }
+  });
+
   app.get("/api/contacts", async (req, res) => {
     const contacts = await storage.getContacts();
     res.json(contacts);

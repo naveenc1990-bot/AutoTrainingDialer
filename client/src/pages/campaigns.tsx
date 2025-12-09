@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Play, Pause, Trash2, Edit2, Phone } from "lucide-react";
+import { Plus, Play, Pause, Trash2, Edit2, Phone, Upload } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -26,6 +26,8 @@ export default function Campaigns() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [callDialogOpen, setCallDialogOpen] = useState(false);
+  const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
+  const [uploadedPhoneNumbers, setUploadedPhoneNumbers] = useState<string[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const { toast } = useToast();
 
@@ -126,6 +128,56 @@ export default function Campaigns() {
       });
     },
   });
+
+  const bulkUploadMutation = useMutation({
+    mutationFn: async () => {
+      if (!selectedCampaign || uploadedPhoneNumbers.length === 0) return null;
+      return await apiRequest("POST", `/api/campaigns/${selectedCampaign.id}/bulk-contacts`, { phoneNumbers: uploadedPhoneNumbers });
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      setUploadDialogOpen(false);
+      setUploadedPhoneNumbers([]);
+      setSelectedCampaign(null);
+      toast({
+        title: "Contacts uploaded",
+        description: `${data?.count || 0} phone numbers added to campaign.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Upload failed",
+        description: "Failed to upload phone numbers.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const text = await file.text();
+    const phoneNumbers = text
+      .split(/[\n,]+/)
+      .map(line => line.trim())
+      .filter(line => line.length > 0 && /^[+]?[\d\s\-()]+$/.test(line));
+
+    if (phoneNumbers.length === 0) {
+      toast({
+        title: "Invalid file",
+        description: "No valid phone numbers found in file.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setUploadedPhoneNumbers(phoneNumbers);
+    toast({
+      title: "File loaded",
+      description: `Found ${phoneNumbers.length} phone numbers.`,
+    });
+  };
 
   const onSubmit = (data: FormData) => {
     if (selectedCampaign) {
@@ -416,6 +468,64 @@ export default function Campaigns() {
               </Form>
             </DialogContent>
           </Dialog>
+
+          <Dialog open={uploadDialogOpen} onOpenChange={setUploadDialogOpen}>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Upload Phone Numbers</DialogTitle>
+                <DialogDescription>
+                  Upload a CSV or text file with phone numbers for this campaign
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-6">
+                <div className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:bg-muted/50" onClick={() => document.getElementById("file-input")?.click()}>
+                  <Upload className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
+                  <p className="font-medium">Click to upload or drag and drop</p>
+                  <p className="text-sm text-muted-foreground">CSV, TXT, or plain text file</p>
+                  <input
+                    id="file-input"
+                    type="file"
+                    className="hidden"
+                    accept=".csv,.txt"
+                    onChange={handleFileUpload}
+                    data-testid="input-file-upload"
+                  />
+                </div>
+
+                {uploadedPhoneNumbers.length > 0 && (
+                  <div>
+                    <p className="font-medium mb-3">{uploadedPhoneNumbers.length} phone numbers found</p>
+                    <div className="max-h-48 overflow-y-auto space-y-1 p-3 bg-muted rounded text-sm font-mono">
+                      {uploadedPhoneNumbers.slice(0, 10).map((phone, idx) => (
+                        <div key={idx}>{phone}</div>
+                      ))}
+                      {uploadedPhoneNumbers.length > 10 && (
+                        <div className="text-muted-foreground">+ {uploadedPhoneNumbers.length - 10} more</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => { setUploadDialogOpen(false); setUploadedPhoneNumbers([]); }}
+                    data-testid="button-cancel-upload"
+                  >
+                    Cancel
+                  </Button>
+                  <Button 
+                    onClick={() => bulkUploadMutation.mutate()} 
+                    disabled={bulkUploadMutation.isPending || uploadedPhoneNumbers.length === 0}
+                    data-testid="button-submit-upload"
+                  >
+                    {bulkUploadMutation.isPending ? "Uploading..." : "Upload Numbers"}
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
 
         {isLoading ? (
@@ -498,6 +608,16 @@ export default function Campaigns() {
                           Start
                         </>
                       )}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => { setSelectedCampaign(campaign); setUploadDialogOpen(true); }}
+                      className="flex-1"
+                      data-testid={`button-upload-${campaign.id}`}
+                    >
+                      <Upload className="mr-2 h-4 w-4" />
+                      Upload
                     </Button>
                     <Button
                       variant="outline"
