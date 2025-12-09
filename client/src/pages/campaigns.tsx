@@ -665,7 +665,7 @@ export default function Campaigns() {
                     </Badge>
                   </div>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="space-y-3">
                   <div className="flex gap-2">
                     <Button
                       variant="outline"
@@ -708,15 +708,8 @@ export default function Campaigns() {
                       <Phone className="mr-2 h-4 w-4" />
                       {bulkCallMutation.isPending ? "Calling..." : "Start Calls"}
                     </Button>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => handleCallIndividual(campaign)}
-                      data-testid={`button-call-individual-${campaign.id}`}
-                      title="Call individual contact"
-                    >
-                      <Phone className="h-4 w-4" />
-                    </Button>
+                  </div>
+                  <div className="flex gap-2">
                     <Button
                       variant="outline"
                       size="sm"
@@ -725,6 +718,15 @@ export default function Campaigns() {
                       data-testid={`button-view-contacts-${campaign.id}`}
                     >
                       View Numbers
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleCallIndividual(campaign)}
+                      data-testid={`button-call-individual-${campaign.id}`}
+                      title="Call individual contact"
+                    >
+                      <Phone className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="outline"
