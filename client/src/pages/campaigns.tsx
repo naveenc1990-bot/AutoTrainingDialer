@@ -26,7 +26,7 @@ export default function Campaigns() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
-  const [uploadedPhoneNumbers, setUploadedPhoneNumbers] = useState<string[]>([]);
+  const [uploadedPhoneNumbers, setUploadedPhoneNumbers] = useState<Array<{ phoneNumber: string; timezone: string }>>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const { toast } = useToast();
 
@@ -131,7 +131,7 @@ export default function Campaigns() {
   const bulkUploadMutation = useMutation({
     mutationFn: async () => {
       if (!selectedCampaign || uploadedPhoneNumbers.length === 0) return null;
-      const res = await apiRequest("POST", `/api/campaigns/${selectedCampaign.id}/bulk-contacts`, { phoneNumbers: uploadedPhoneNumbers });
+      const res = await apiRequest("POST", `/api/campaigns/${selectedCampaign.id}/bulk-contacts`, { contactsWithTimezone: uploadedPhoneNumbers });
       return await res.json();
     },
     onSuccess: (data: any) => {
@@ -197,13 +197,33 @@ export default function Campaigns() {
       return cleaned;
     };
 
-    const phoneNumbers = text
-      .split(/[\n,]+/)
+    // Parse phone numbers with optional timezone
+    // Format: "+1 408 675 0586,EST" or "+1 408 675 0586" (defaults to EST)
+    const phoneNumbersWithTimezone = text
+      .split(/\n/)
       .map(line => line.trim())
-      .filter(line => line.length > 0 && /^[+]?[\d\s\-()]+$/.test(line))
-      .map(normalizePhoneNumber);
+      .filter(line => line.length > 0)
+      .map(line => {
+        // Check if line contains timezone after comma
+        const parts = line.split(/[,|]/).map(p => p.trim());
+        let phoneNumber = parts[0];
+        let timezone = parts[1]?.toUpperCase() || "EST"; // Default to EST
+        
+        // Validate timezone
+        const validTimezones = ["EST", "CST", "MST", "PST", "UTC"];
+        if (!validTimezones.includes(timezone)) {
+          timezone = "EST"; // Default to EST if invalid
+        }
+        
+        return { phoneNumber, timezone };
+      })
+      .filter(item => /^[+]?[\d\s\-()]+$/.test(item.phoneNumber))
+      .map(item => ({
+        ...item,
+        phoneNumber: normalizePhoneNumber(item.phoneNumber)
+      }));
 
-    if (phoneNumbers.length === 0) {
+    if (phoneNumbersWithTimezone.length === 0) {
       toast({
         title: "Invalid file",
         description: "No valid phone numbers found in file.",
@@ -212,10 +232,10 @@ export default function Campaigns() {
       return;
     }
 
-    setUploadedPhoneNumbers(phoneNumbers);
+    setUploadedPhoneNumbers(phoneNumbersWithTimezone);
     toast({
       title: "File loaded",
-      description: `Found ${phoneNumbers.length} phone numbers (normalized format).`,
+      description: `Found ${phoneNumbersWithTimezone.length} phone numbers with timezones.`,
     });
   };
 
@@ -536,8 +556,8 @@ export default function Campaigns() {
                   <div>
                     <p className="font-medium mb-3">{uploadedPhoneNumbers.length} phone numbers found</p>
                     <div className="max-h-48 overflow-y-auto space-y-1 p-3 bg-muted rounded text-sm font-mono">
-                      {uploadedPhoneNumbers.slice(0, 10).map((phone, idx) => (
-                        <div key={idx}>{phone}</div>
+                      {uploadedPhoneNumbers.slice(0, 10).map((item, idx) => (
+                        <div key={idx}>{item.phoneNumber} <span className="text-muted-foreground">({item.timezone})</span></div>
                       ))}
                       {uploadedPhoneNumbers.length > 10 && (
                         <div className="text-muted-foreground">+ {uploadedPhoneNumbers.length - 10} more</div>

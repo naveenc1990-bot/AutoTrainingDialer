@@ -49,7 +49,7 @@ export interface IStorage {
   getContact(id: string): Promise<Contact | undefined>;
   getContactsByCampaign(campaignId: string): Promise<Contact[]>;
   createContact(contact: InsertContact): Promise<Contact>;
-  createContactsBulk(phoneNumbers: string[]): Promise<Contact[]>;
+  createContactsBulk(contactsData: Array<{ phoneNumber: string; timezone?: string }>): Promise<Contact[]>;
   updateContact(id: string, updates: Partial<Contact>): Promise<Contact | undefined>;
   deleteContact(id: string): Promise<boolean>;
 
@@ -145,16 +145,17 @@ export class DatabaseStorage implements IStorage {
     return result[0];
   }
 
-  async createContactsBulk(phoneNumbers: string[]): Promise<Contact[]> {
-    const contactsData = phoneNumbers.map((phoneNumber) => ({
-      phoneNumber: normalizePhoneNumber(phoneNumber), // Normalize before storing
+  async createContactsBulk(contactsData: Array<{ phoneNumber: string; timezone?: string }>): Promise<Contact[]> {
+    const normalizedContacts = contactsData.map((item) => ({
+      phoneNumber: normalizePhoneNumber(item.phoneNumber), // Normalize before storing
+      timezone: item.timezone || "EST",
       name: null,
       email: null,
       campaignId: null,
       status: "pending" as const,
       validationStatus: "valid" as const,
     }));
-    const result = await db.insert(contacts).values(contactsData).returning();
+    const result = await db.insert(contacts).values(normalizedContacts).returning();
     return result;
   }
 

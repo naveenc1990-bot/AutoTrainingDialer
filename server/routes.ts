@@ -93,9 +93,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/campaigns/:id/bulk-contacts", async (req, res) => {
     try {
-      const { phoneNumbers } = req.body;
-      if (!Array.isArray(phoneNumbers)) {
-        return res.status(400).json({ error: "phoneNumbers must be an array" });
+      const { contactsWithTimezone, phoneNumbers } = req.body;
+      
+      // Support both new format (contactsWithTimezone) and old format (phoneNumbers) for backward compatibility
+      const contacts = contactsWithTimezone || phoneNumbers || [];
+      
+      if (!Array.isArray(contacts)) {
+        return res.status(400).json({ error: "contacts must be an array" });
       }
       
       const campaign = await storage.getCampaign(req.params.id);
@@ -103,12 +107,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Campaign not found" });
       }
 
-      const contactsToCreate = phoneNumbers.map(phone => phone);
-      const contacts = await storage.createContactsBulk(contactsToCreate);
+      // Convert to contact objects with timezone support
+      const contactsToCreate = contacts.map(item => {
+        if (typeof item === 'string') {
+          // Old format: just phone numbers
+          return { phoneNumber: item, timezone: "EST" };
+        } else {
+          // New format: { phoneNumber, timezone }
+          return { phoneNumber: item.phoneNumber, timezone: item.timezone || "EST" };
+        }
+      });
       
-      console.log(`[Bulk Upload] Created ${contacts.length} contacts, now associating with campaign ${campaign.id}`);
+      const createdContacts = await storage.createContactsBulk(contactsToCreate);
       
-      const contactsWithCampaign = await Promise.all(contacts.map(contact => 
+      console.log(`[Bulk Upload] Created ${createdContacts.length} contacts, now associating with campaign ${campaign.id}`);
+      
+      const contactsWithCampaign = await Promise.all(createdContacts.map(contact => 
         storage.updateContact(contact.id, { campaignId: campaign.id })
       ));
 
@@ -152,10 +166,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!Array.isArray(phoneNumbers)) {
         return res.status(400).json({ error: "phoneNumbers must be an array" });
       }
-      // Normalize all phone numbers before creating contacts
-      const normalizedNumbers = phoneNumbers.map(normalizePhoneNumber);
-      console.log(`[Bulk Contact] Normalizing ${phoneNumbers.length} phone numbers:`, { before: phoneNumbers.slice(0, 2), after: normalizedNumbers.slice(0, 2) });
-      const contacts = await storage.createContactsBulk(normalizedNumbers);
+      // Convert to new format with timezone (default to EST)
+      const contactsData = phoneNumbers.map(phone => ({
+        phoneNumber: phone,
+        timezone: "EST"
+      }));
+      console.log(`[Bulk Contact] Normalizing ${phoneNumbers.length} phone numbers:`, { before: phoneNumbers.slice(0, 2) });
+      const contacts = await storage.createContactsBulk(contactsData);
       res.status(201).json({ count: contacts.length, contacts });
     } catch (error) {
       res.status(400).json({ error: "Invalid bulk data" });
@@ -315,10 +332,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`[Bulk Call] Starting calls for ${campaignContacts.length} contacts in campaign ${campaignId}`);
       
+      // Sort contacts by timezone order: EST -> CST -> MST -> PST
+      const timezoneOrder = { "EST": 1, "CST": 2, "MST": 3, "PST": 4 };
+      const sortedContacts = [...campaignContacts].sort((a, b) => {
+        const tzA = (timezoneOrder as any)[a.timezone || "EST"] || 5;
+        const tzB = (timezoneOrder as any)[b.timezone || "EST"] || 5;
+        return tzA - tzB;
+      });
+      
+      console.log(`[Bulk Call] Sorted contacts by timezone:`, sortedContacts.map(c => `${c.phoneNumber}(${c.timezone})`).join(", "));
+      
       const callResults = [];
       
       // Call each number sequentially with 200ms delay between calls to avoid overwhelming Twilio API
-      for (const contact of campaignContacts) {
+      for (const contact of sortedContacts) {
         try {
           const callSid = await makeCall(contact.phoneNumber, callbackUrl);
           

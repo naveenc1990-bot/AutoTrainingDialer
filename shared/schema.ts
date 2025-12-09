@@ -19,6 +19,7 @@ export const contacts = pgTable("contacts", {
   phoneNumber: text("phone_number").notNull(),
   name: text("name"),
   email: text("email"),
+  timezone: text("timezone").default("EST"), // EST, MST, CST, PST, or other timezones
   campaignId: varchar("campaign_id"),
   status: text("status").notNull().default("pending"),
   validationStatus: text("validation_status").notNull().default("valid"),
