@@ -28,6 +28,7 @@ export default function Campaigns() {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [uploadedPhoneNumbers, setUploadedPhoneNumbers] = useState<Array<{ phoneNumber: string; timezone: string }>>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
+  const [campaignToViewContacts, setCampaignToViewContacts] = useState<string | null>(null);
   const { toast } = useToast();
 
   const { data: campaigns = [], isLoading } = useQuery<Campaign[]>({
@@ -710,6 +711,15 @@ export default function Campaigns() {
                     </Button>
                     <Button
                       variant="outline"
+                      size="sm"
+                      onClick={() => setCampaignToViewContacts(campaignToViewContacts === campaign.id ? null : campaign.id)}
+                      className="flex-1"
+                      data-testid={`button-view-contacts-${campaign.id}`}
+                    >
+                      View Numbers
+                    </Button>
+                    <Button
+                      variant="outline"
                       size="icon"
                       onClick={() => handleEdit(campaign)}
                       data-testid={`button-edit-${campaign.id}`}
@@ -731,6 +741,28 @@ export default function Campaigns() {
                     </Button>
                   </div>
                 </CardContent>
+                {campaignToViewContacts === campaign.id && (
+                  <CardContent className="border-t pt-4">
+                    <div className="space-y-3">
+                      <h4 className="font-medium text-sm">Phone Numbers ({contacts.filter(c => c.campaignId === campaign.id).length})</h4>
+                      {contacts.filter(c => c.campaignId === campaign.id).length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No phone numbers uploaded yet</p>
+                      ) : (
+                        <div className="max-h-64 overflow-y-auto space-y-2">
+                          {contacts.filter(c => c.campaignId === campaign.id).map((contact) => (
+                            <div key={contact.id} className="flex items-center justify-between rounded bg-muted p-2 text-xs">
+                              <div className="font-mono">{contact.phoneNumber} <span className="text-muted-foreground">({contact.timezone})</span></div>
+                              <div className="flex gap-1">
+                                {contact.doNotCall && <Badge variant="outline" className="text-xs">DNC</Badge>}
+                                <Badge variant={contact.status === "pending" ? "outline" : "secondary"} className="text-xs">{contact.status}</Badge>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </CardContent>
+                )}
               </Card>
             ))}
           </div>
