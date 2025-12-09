@@ -535,19 +535,20 @@ export default function Campaigns() {
               <DialogHeader>
                 <DialogTitle>Upload Phone Numbers</DialogTitle>
                 <DialogDescription>
-                  Upload a CSV or text file with phone numbers for this campaign
+                  Upload Excel/CSV file: Column A = Phone Number, Column B = Timezone (EST/CST/MST/PST)
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-6">
                 <div className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:bg-muted/50" onClick={() => document.getElementById("file-input")?.click()}>
                   <Upload className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
                   <p className="font-medium">Click to upload or drag and drop</p>
-                  <p className="text-sm text-muted-foreground">CSV, TXT, or plain text file</p>
+                  <p className="text-sm text-muted-foreground">Excel/CSV file with phone numbers and timezones</p>
+                  <p className="text-xs text-muted-foreground mt-2">Format: Column A = Phone Number, Column B = Timezone</p>
                   <input
                     id="file-input"
                     type="file"
                     className="hidden"
-                    accept=".csv,.txt"
+                    accept=".csv,.txt,.xlsx,.xls"
                     onChange={handleFileUpload}
                     data-testid="input-file-upload"
                   />
