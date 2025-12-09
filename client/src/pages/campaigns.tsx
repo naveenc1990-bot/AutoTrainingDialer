@@ -539,11 +539,18 @@ export default function Campaigns() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-6">
+                <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4 dark:border-yellow-900 dark:bg-yellow-950">
+                  <p className="text-sm font-medium text-yellow-800 dark:text-yellow-200">⚠️ Important: File must be saved as CSV format</p>
+                  <p className="text-xs text-yellow-700 dark:text-yellow-300 mt-1">1. Create Excel file with Column A = Phone Number, Column B = Timezone</p>
+                  <p className="text-xs text-yellow-700 dark:text-yellow-300">2. Save as CSV format (File → Save As → CSV format)</p>
+                  <p className="text-xs text-yellow-700 dark:text-yellow-300">3. Then upload the CSV file here</p>
+                </div>
+
                 <div className="border-2 border-dashed rounded-lg p-8 text-center cursor-pointer hover:bg-muted/50" onClick={() => document.getElementById("file-input")?.click()}>
                   <Upload className="mx-auto h-8 w-8 text-muted-foreground mb-2" />
                   <p className="font-medium">Click to upload or drag and drop</p>
-                  <p className="text-sm text-muted-foreground">Excel/CSV file with phone numbers and timezones</p>
-                  <p className="text-xs text-muted-foreground mt-2">Format: Column A = Phone Number, Column B = Timezone</p>
+                  <p className="text-sm text-muted-foreground">CSV file with phone numbers and timezones</p>
+                  <p className="text-xs text-muted-foreground mt-2">Example: +1 408 675 0586,EST</p>
                   <input
                     id="file-input"
                     type="file"
