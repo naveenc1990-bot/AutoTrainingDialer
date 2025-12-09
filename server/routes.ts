@@ -285,9 +285,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = `${protocol}://${host}`;
       const callbackUrl = `${baseUrl}/api/twilio/voice`;
 
-      const callResults = [];
+      console.log(`[Bulk Call] Starting calls for ${campaignContacts.length} contacts in campaign ${campaignId}`);
       
-      for (const contact of campaignContacts) {
+      const callPromises = campaignContacts.map(async (contact) => {
         try {
           const callSid = await makeCall(contact.phoneNumber, callbackUrl);
           
@@ -303,15 +303,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
               outcome: null,
               endedAt: null,
             });
-            callResults.push({ success: true, contact: contact.phoneNumber, callLog });
+            console.log(`[Bulk Call] Call initiated for ${contact.phoneNumber} with SID ${callSid}`);
+            return { success: true, contact: contact.phoneNumber, callLog };
+          } else {
+            console.warn(`[Bulk Call] Failed to get SID for ${contact.phoneNumber}`);
+            return { success: false, contact: contact.phoneNumber, error: "No call SID returned" };
           }
         } catch (error) {
-          console.error(`Failed to call ${contact.phoneNumber}:`, error);
-          callResults.push({ success: false, contact: contact.phoneNumber, error: String(error) });
+          console.error(`[Bulk Call] Error calling ${contact.phoneNumber}:`, error);
+          return { success: false, contact: contact.phoneNumber, error: String(error) };
         }
-      }
+      });
 
+      const callResults = await Promise.all(callPromises);
       const successCount = callResults.filter(r => r.success).length;
+      
+      console.log(`[Bulk Call] Completed: ${successCount}/${campaignContacts.length} calls initiated`);
       res.status(200).json({ 
         campaignId, 
         totalContacts: campaignContacts.length,
