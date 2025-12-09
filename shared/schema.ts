@@ -27,6 +27,8 @@ export const contacts = pgTable("contacts", {
   rslUrl: text("rsl_url"),
   salesforceCaseId: text("salesforce_case_id"),
   addedAt: timestamp("added_at").notNull().defaultNow(),
+  lastAcceptedAt: timestamp("last_accepted_at"), // When Option 1 was selected (48-hour cooldown)
+  callbackScheduledFor: timestamp("callback_scheduled_for"), // When Option 4 callback should happen
 });
 
 export const callLogs = pgTable("call_logs", {
