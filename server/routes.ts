@@ -319,23 +319,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const contacts = await storage.getContacts();
-      const callLogs = await storage.getCallLogs();
       
       // Get contacts in this campaign
       const campaignContacts = contacts.filter(c => c.campaignId === campaignId);
 
-      // Filter out contacts who already accepted training (Option 1) in previous calls
-      // Get all phone numbers from campaign that have "accepted" outcome
-      const acceptedPhoneNumbers = new Set(
-        callLogs
-          .filter(log => log.outcome === "accepted")
-          .map(log => log.phoneNumber)
-      );
+      // 48-hour cooldown: don't call if they accepted (Option 1) within last 48 hours
+      // doNotCall flag is still permanent (for Option 3)
+      const now = new Date();
+      const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
       
-      // Only call contacts who haven't already accepted or have do_not_call = false
-      const contactsToCall = campaignContacts.filter(c => 
-        !acceptedPhoneNumbers.has(c.phoneNumber) && !c.doNotCall
-      );
+      const contactsToCall = campaignContacts.filter(c => {
+        // Permanent DNC (Option 3) - never call
+        if (c.doNotCall) return false;
+        
+        // 48-hour cooldown for Option 1 (accepted training)
+        if (c.lastAcceptedAt && new Date(c.lastAcceptedAt) > fortyEightHoursAgo) {
+          console.log(`[Bulk Call] Skipping ${c.phoneNumber} - accepted within 48 hours (at ${c.lastAcceptedAt})`);
+          return false;
+        }
+        
+        // Check if callback is scheduled for the future (Option 4)
+        if (c.callbackScheduledFor && new Date(c.callbackScheduledFor) > now) {
+          console.log(`[Bulk Call] Skipping ${c.phoneNumber} - callback scheduled for ${c.callbackScheduledFor}`);
+          return false;
+        }
+        
+        return true;
+      });
 
       if (contactsToCall.length === 0) {
         return res.status(400).json({ error: "No eligible contacts to call (all have already accepted or opted out)" });
@@ -419,7 +429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const callLog = callLogs.find(log => log.callSid === callSid);
     
     let gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
-    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls. Once you choose option 1, you'll receive a text to book your preferred slot.";
+    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls, say or press 4 if you want us to call you after 3 days. Once you choose option 1, you'll receive a text to book your preferred slot.";
     
     if (callLog) {
       const campaign = await storage.getCampaign(callLog.campaignId);
@@ -475,6 +485,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (speech.includes("one") || speech.includes("1")) digit = "1";
         else if (speech.includes("two") || speech.includes("2")) digit = "2";
         else if (speech.includes("three") || speech.includes("3")) digit = "3";
+        else if (speech.includes("four") || speech.includes("4")) digit = "4";
       }
 
       console.log(`[IVR] Interpreted selection: ${digit}`);
@@ -545,13 +556,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.type("text/xml");
       res.send(twiml);
+    } else if (digit === "4") {
+      // Option 4: Schedule callback after 3 working days
+      // Calculate 3 working days from now (skip weekends)
+      const now = new Date();
+      let callbackDate = new Date(now);
+      let workingDaysAdded = 0;
+      
+      while (workingDaysAdded < 3) {
+        callbackDate.setDate(callbackDate.getDate() + 1);
+        const dayOfWeek = callbackDate.getDay();
+        // Skip Saturday (6) and Sunday (0)
+        if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+          workingDaysAdded++;
+        }
+      }
+      
+      console.log(`[IVR] Option 4 - Scheduling callback for ${callbackDate.toISOString()}`);
+      
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { 
+          ivrPath: "callback-requested",
+          outcome: "callback-scheduled"
+        });
+        
+        const contact = await storage.getContact(callLog.contactId);
+        if (contact) {
+          await storage.updateContact(contact.id, { 
+            callbackScheduledFor: callbackDate 
+          });
+          console.log(`[IVR] Contact ${contact.phoneNumber} scheduled for callback on ${callbackDate.toDateString()}`);
+        }
+      }
+
+      const twiml = generateTwiML("Thank you. We will call you back in 3 working days. Goodbye.");
+      
+      res.type("text/xml");
+      res.send(twiml);
     } else {
       const protocol = req.get("x-forwarded-proto") || req.protocol;
       const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
       
       const twiml = generateTwiML(
-        "Invalid selection. Please say or press 1 to schedule training, say or press 2 to skip training, or say or press 3 to stop receiving calls.",
+        "Invalid selection. Please say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls, or say or press 4 if you want us to call you after 3 days.",
         gatherUrl
       );
       
@@ -573,7 +621,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
     
     const twiml = generateTwiML(
-      "We didn't receive your selection. Please say or press 1 to schedule training, say or press 2 to skip training, or say or press 3 to stop receiving calls.",
+      "We didn't receive your selection. Please say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls, or say or press 4 if you want us to call you after 3 days.",
       gatherUrl
     );
     
@@ -609,6 +657,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           await storage.updateCallLog(callLog.id, { 
             outcome: smsSent ? "accepted" : "accepted-sms-failed"
           });
+          
+          // Set 48-hour cooldown for Option 1 (accepted training)
+          const contact = await storage.getContact(callLog.contactId);
+          if (contact) {
+            await storage.updateContact(contact.id, { lastAcceptedAt: new Date() });
+            console.log(`[IVR] Set 48-hour cooldown for ${contact.phoneNumber}`);
+          }
         }
 
         const twiml = generateTwiML(
@@ -739,6 +794,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           await storage.updateCallLog(callLog.id, { 
             outcome: smsSent ? "accepted" : "accepted-sms-failed"
           });
+          
+          // Set 48-hour cooldown for Option 1 (accepted training)
+          const contact = await storage.getContact(callLog.contactId);
+          if (contact) {
+            await storage.updateContact(contact.id, { lastAcceptedAt: new Date() });
+            console.log(`[IVR] Set 48-hour cooldown for ${contact.phoneNumber}`);
+          }
         }
 
         const twiml = generateTwiML(
@@ -925,11 +987,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         outcome: "accepted",
         ivrPath: `interested > ${dayNameMap[dayDigit]} > ${selectedSlot.startTime}`
       });
+      
+      // Set 48-hour cooldown for Option 1 (accepted training)
+      const contact = await storage.getContact(callLog.contactId);
+      if (contact) {
+        await storage.updateContact(contact.id, { lastAcceptedAt: new Date() });
+        console.log(`[IVR] Set 48-hour cooldown for ${contact.phoneNumber}`);
+      }
 
       const smsMessage = `Training confirmed for ${dayNameMap[dayDigit]} at ${selectedSlot.startTime}. We'll see you then!`;
       const smsSent = await sendSMS(phoneNumber, smsMessage);
 
-      const contact = await storage.getContact(callLog.contactId);
       if (contact && contact.email) {
         const { subject, html } = generateAppointmentEmail(
           phoneNumber,
