@@ -139,13 +139,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createContact(insertContact: InsertContact): Promise<Contact> {
-    const result = await db.insert(contacts).values(insertContact).returning();
+    // Normalize phone number before storing
+    const normalizedContact = { ...insertContact, phoneNumber: normalizePhoneNumber(insertContact.phoneNumber) };
+    const result = await db.insert(contacts).values(normalizedContact).returning();
     return result[0];
   }
 
   async createContactsBulk(phoneNumbers: string[]): Promise<Contact[]> {
     const contactsData = phoneNumbers.map((phoneNumber) => ({
-      phoneNumber,
+      phoneNumber: normalizePhoneNumber(phoneNumber), // Normalize before storing
       name: null,
       email: null,
       campaignId: null,
