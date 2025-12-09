@@ -16,7 +16,11 @@ Preferred communication style: Simple, everyday language.
 
 **Current Temporary Setup (Demo)** - Using SendGrid free tier (100 emails/day) for Device Recovery RSL email delivery. Configured with SENDGRID_API_KEY and FROM_EMAIL secrets. This enables full demo functionality while awaiting Microsoft Outlook corporate approval.
 
-## Recent Updates (November 2025)
+## Recent Updates (December 2025)
+
+**Timezone-Based Dialing (Dec 9, 2025)** - Implemented intelligent timezone-based calling for optimized contact outreach. Features include: (1) Timezone field added to contacts schema with support for EST, CST, MST, PST timezones, (2) File upload parser accepts format "phone_number,timezone" (e.g., "+1 408 675 0586,EST") with automatic validation and EST default for unlabeled numbers, (3) Bulk calling automatically sorts contacts by timezone order (EST → CST → MST → PST) before initiating sequential calls with 200ms delays, (4) Frontend upload dialog displays timezone for each contact in preview, (5) Backward compatible with old phone-number-only format. This enables dialing EST numbers first during Eastern business hours, then MST, CST, and PST in sequence, optimizing answer rates and timing for distributed teams.
+
+## Previous Updates (November 2025)
 
 **Sales & Demo Campaign (Nov 12, 2025)** - Implemented complete Sales & Demo campaign type with 3-option IVR menu for lead qualification and nurturing. Features include: (1) Option 1: Book live demo - sends SMS with Microsoft Outlook booking link for sales team demo scheduling, (2) Option 2: Request free trial device - sends SMS with trial signup form link (https://www.azuga.com/free-trial), (3) Option 3: Do not call - marks contact as DNC and respects opt-out preference. System uses hybrid DTMF + speech recognition for VoIP compatibility. Fixed critical SMS routing bug to send messages to customer's phone number (callLog.phoneNumber with fallback to req.body.From) instead of Twilio DID. Campaign type selector now includes "Sales & Demo" option alongside Training and Device Recovery. Outcomes tracked: "accepted" (demo/trial requested), "accepted-sms-failed", "do-not-call", "abandoned". All three campaign types now fully operational with consistent IVR patterns and comprehensive logging.
 
