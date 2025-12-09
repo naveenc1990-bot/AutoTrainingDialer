@@ -25,7 +25,6 @@ type FormData = z.infer<typeof formSchema>;
 export default function Campaigns() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
-  const [callDialogOpen, setCallDialogOpen] = useState(false);
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
   const [uploadedPhoneNumbers, setUploadedPhoneNumbers] = useState<string[]>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
@@ -108,22 +107,21 @@ export default function Campaigns() {
     },
   });
 
-  const initiateCallMutation = useMutation({
-    mutationFn: async ({ campaignId, contactId, phoneNumber }: { campaignId: string; contactId: string; phoneNumber: string }) => {
-      return await apiRequest("POST", "/api/calls/initiate", { campaignId, contactId, phoneNumber });
+  const bulkCallMutation = useMutation({
+    mutationFn: async (campaignId: string) => {
+      return await apiRequest("POST", `/api/campaigns/${campaignId}/bulk-call`, {});
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
-      setCallDialogOpen(false);
       toast({
-        title: "Call initiated",
-        description: "The call has been started successfully.",
+        title: "Bulk calls initiated",
+        description: `Started ${data.successCount} calls out of ${data.totalContacts} contacts.`,
       });
     },
     onError: () => {
       toast({
-        title: "Call failed",
-        description: "Failed to initiate the call. Check your Twilio configuration.",
+        title: "Bulk call failed",
+        description: "Failed to initiate bulk calls. Check campaign contacts.",
         variant: "destructive",
       });
     },
@@ -211,22 +209,10 @@ export default function Campaigns() {
     updateStatusMutation.mutate({ id: campaign.id, status: newStatus });
   };
 
-  const handleInitiateCall = (campaign: Campaign) => {
-    setSelectedCampaign(campaign);
-    setCallDialogOpen(true);
-  };
-
-  const handleCallSubmit = (contactId: string) => {
-    if (!selectedCampaign) return;
-    
-    const contact = contacts.find(c => c.id === contactId);
-    if (!contact) return;
-
-    initiateCallMutation.mutate({
-      campaignId: selectedCampaign.id,
-      contactId: contact.id,
-      phoneNumber: contact.phoneNumber,
-    });
+  const handleStartBulkCall = (campaign: Campaign) => {
+    if (confirm(`Start calling all contacts in "${campaign.name}"? This will initiate calls to all uploaded phone numbers.`)) {
+      bulkCallMutation.mutate(campaign.id);
+    }
   };
 
   return (
@@ -622,12 +608,13 @@ export default function Campaigns() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => handleInitiateCall(campaign)}
+                      onClick={() => handleStartBulkCall(campaign)}
+                      disabled={bulkCallMutation.isPending}
                       className="flex-1"
-                      data-testid={`button-call-${campaign.id}`}
+                      data-testid={`button-start-calls-${campaign.id}`}
                     >
                       <Phone className="mr-2 h-4 w-4" />
-                      Call
+                      {bulkCallMutation.isPending ? "Calling..." : "Start Calls"}
                     </Button>
                     <Button
                       variant="outline"
@@ -657,43 +644,6 @@ export default function Campaigns() {
           </div>
         )}
 
-        <Dialog open={callDialogOpen} onOpenChange={setCallDialogOpen}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Initiate Call</DialogTitle>
-              <DialogDescription>
-                Select a contact to call for campaign: {selectedCampaign?.name}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <label className="text-sm font-medium">Select Contact</label>
-                <select
-                  id="contact-select"
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  data-testid="select-contact-call"
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      handleCallSubmit(e.target.value);
-                    }
-                  }}
-                >
-                  <option value="">Choose a contact...</option>
-                  {contacts.map((contact) => (
-                    <option key={contact.id} value={contact.id}>
-                      {contact.phoneNumber} {contact.name ? `(${contact.name})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {contacts.length === 0 && (
-                <p className="text-sm text-muted-foreground">
-                  No contacts available. Add contacts first.
-                </p>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
       </div>
     </div>
   );

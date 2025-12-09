@@ -262,6 +262,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/campaigns/:id/bulk-call", async (req, res) => {
+    try {
+      const campaignId = req.params.id;
+      const campaign = await storage.getCampaign(campaignId);
+      
+      if (!campaign) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+
+      const contacts = await storage.getContacts();
+      const campaignContacts = contacts.filter(c => c.campaignId === campaignId);
+
+      if (campaignContacts.length === 0) {
+        return res.status(400).json({ error: "No contacts in this campaign" });
+      }
+
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const host = req.get("host");
+      const baseUrl = `${protocol}://${host}`;
+      const callbackUrl = `${baseUrl}/api/twilio/voice`;
+
+      const callResults = [];
+      
+      for (const contact of campaignContacts) {
+        try {
+          const callSid = await makeCall(contact.phoneNumber, callbackUrl);
+          
+          if (callSid) {
+            const callLog = await storage.createCallLog({
+              campaignId,
+              contactId: contact.id,
+              phoneNumber: contact.phoneNumber,
+              status: "initiated",
+              callSid,
+              duration: null,
+              ivrPath: null,
+              outcome: null,
+              endedAt: null,
+            });
+            callResults.push({ success: true, contact: contact.phoneNumber, callLog });
+          }
+        } catch (error) {
+          console.error(`Failed to call ${contact.phoneNumber}:`, error);
+          callResults.push({ success: false, contact: contact.phoneNumber, error: String(error) });
+        }
+      }
+
+      const successCount = callResults.filter(r => r.success).length;
+      res.status(200).json({ 
+        campaignId, 
+        totalContacts: campaignContacts.length,
+        successCount,
+        results: callResults 
+      });
+    } catch (error) {
+      console.error("[Bulk Call] Error:", error);
+      res.status(500).json({ error: "Failed to initiate bulk calls" });
+    }
+  });
+
   app.post("/api/twilio/voice", async (req, res) => {
     const callSid = req.body.CallSid;
     const protocol = req.get("x-forwarded-proto") || req.protocol;
