@@ -183,13 +183,17 @@ export default function Campaigns() {
       // Remove all spaces, dashes, parentheses
       let cleaned = phone.replace(/[\s\-()]/g, "");
       
-      // If it doesn't start with +, assume US number and add +1
-      if (!cleaned.startsWith("+")) {
-        cleaned = "+" + cleaned;
+      // If it starts with +, check if it's missing the country code
+      if (cleaned.startsWith("+")) {
+        // If it's + followed by 10 digits (missing country code), add +1 for US
+        if (cleaned.match(/^\+\d{10}$/)) {
+          cleaned = "+1" + cleaned.substring(1);
+        }
+      } else {
+        // If it doesn't start with +, assume US number and add +1
+        cleaned = "+1" + cleaned;
       }
       
-      // If it's +1 followed by 10 digits, it's valid
-      // If it's + followed by other country codes, keep as is
       return cleaned;
     };
 
