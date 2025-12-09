@@ -315,7 +315,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`[Bulk Call] Starting calls for ${campaignContacts.length} contacts in campaign ${campaignId}`);
       
-      const callPromises = campaignContacts.map(async (contact) => {
+      const callResults = [];
+      
+      // Call each number sequentially with 200ms delay between calls to avoid overwhelming Twilio API
+      for (const contact of campaignContacts) {
         try {
           const callSid = await makeCall(contact.phoneNumber, callbackUrl);
           
@@ -332,18 +335,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
               endedAt: null,
             });
             console.log(`[Bulk Call] Call initiated for ${contact.phoneNumber} with SID ${callSid}`);
-            return { success: true, contact: contact.phoneNumber, callLog };
+            callResults.push({ success: true, contact: contact.phoneNumber, callLog });
           } else {
             console.warn(`[Bulk Call] Failed to get SID for ${contact.phoneNumber}`);
-            return { success: false, contact: contact.phoneNumber, error: "No call SID returned" };
+            callResults.push({ success: false, contact: contact.phoneNumber, error: "No call SID returned" });
           }
         } catch (error) {
           console.error(`[Bulk Call] Error calling ${contact.phoneNumber}:`, error);
-          return { success: false, contact: contact.phoneNumber, error: String(error) };
+          callResults.push({ success: false, contact: contact.phoneNumber, error: String(error) });
         }
-      });
-
-      const callResults = await Promise.all(callPromises);
+        
+        // Wait 200ms before calling the next number to prevent API overload
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      
       const successCount = callResults.filter(r => r.success).length;
       
       console.log(`[Bulk Call] Completed: ${successCount}/${campaignContacts.length} calls initiated`);
