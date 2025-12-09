@@ -2,15 +2,20 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend, LineChart, Line } from "recharts";
 import type { CallLog, Campaign, Appointment } from "@shared/schema";
-import { TrendingUp, TrendingDown, Phone, CheckCircle, XCircle, Calendar, Download, Filter } from "lucide-react";
+import { TrendingUp, TrendingDown, Phone, CheckCircle, XCircle, Calendar as CalendarIcon, Download, Filter } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { format, startOfDay, endOfDay, subDays } from "date-fns";
 
 export default function Reports() {
   const [dateRange, setDateRange] = useState("all");
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
+  const [customDate, setCustomDate] = useState<Date | undefined>(undefined);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const { data: callLogs = [], isLoading: logsLoading } = useQuery<CallLog[]>({
     queryKey: ["/api/call-logs"],
@@ -28,23 +33,42 @@ export default function Reports() {
 
   const filterCallLogsByDate = (logs: CallLog[]) => {
     const now = new Date();
-    let startDate = new Date(0);
     
     switch (dateRange) {
+      case "today": {
+        const todayStart = startOfDay(now);
+        const todayEnd = endOfDay(now);
+        return logs.filter(log => {
+          const logDate = new Date(log.startedAt);
+          return logDate >= todayStart && logDate <= todayEnd;
+        });
+      }
+      case "yesterday": {
+        const yesterdayStart = startOfDay(subDays(now, 1));
+        const yesterdayEnd = endOfDay(subDays(now, 1));
+        return logs.filter(log => {
+          const logDate = new Date(log.startedAt);
+          return logDate >= yesterdayStart && logDate <= yesterdayEnd;
+        });
+      }
+      case "custom": {
+        if (!customDate) return logs;
+        const customStart = startOfDay(customDate);
+        const customEnd = endOfDay(customDate);
+        return logs.filter(log => {
+          const logDate = new Date(log.startedAt);
+          return logDate >= customStart && logDate <= customEnd;
+        });
+      }
       case "7d":
-        startDate = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-        break;
+        return logs.filter(log => new Date(log.startedAt) >= subDays(now, 7));
       case "30d":
-        startDate = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        break;
+        return logs.filter(log => new Date(log.startedAt) >= subDays(now, 30));
       case "90d":
-        startDate = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-        break;
+        return logs.filter(log => new Date(log.startedAt) >= subDays(now, 90));
       default:
         return logs;
     }
-    
-    return logs.filter(log => new Date(log.startedAt) >= startDate);
   };
 
   const filterCallLogsByCampaign = (logs: CallLog[]) => {
@@ -175,21 +199,50 @@ export default function Reports() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-muted-foreground" />
-            <Select value={dateRange} onValueChange={setDateRange}>
+            <Select value={dateRange} onValueChange={(value) => {
+              setDateRange(value);
+              if (value !== "custom") {
+                setCustomDate(undefined);
+              }
+            }}>
               <SelectTrigger className="w-[180px]" data-testid="select-date-range">
                 <SelectValue placeholder="Date range" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All time</SelectItem>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
                 <SelectItem value="7d">Last 7 days</SelectItem>
                 <SelectItem value="30d">Last 30 days</SelectItem>
                 <SelectItem value="90d">Last 90 days</SelectItem>
+                <SelectItem value="custom">Custom date</SelectItem>
               </SelectContent>
             </Select>
           </div>
+          {dateRange === "custom" && (
+            <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="w-[180px] justify-start text-left font-normal" data-testid="button-custom-date">
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {customDate ? format(customDate, "PPP") : "Pick a date"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={customDate}
+                  onSelect={(date) => {
+                    setCustomDate(date);
+                    setCalendarOpen(false);
+                  }}
+                  initialFocus
+                />
+              </PopoverContent>
+            </Popover>
+          )}
           <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
             <SelectTrigger className="w-[200px]" data-testid="select-campaign">
               <SelectValue placeholder="All campaigns" />
@@ -227,7 +280,16 @@ export default function Reports() {
               </CardHeader>
               <CardContent>
                 <div className="text-3xl font-bold">{totalCalls}</div>
-                <p className="text-xs text-muted-foreground">All time</p>
+                <p className="text-xs text-muted-foreground">
+                  {dateRange === "all" && "All time"}
+                  {dateRange === "today" && "Today"}
+                  {dateRange === "yesterday" && "Yesterday"}
+                  {dateRange === "7d" && "Last 7 days"}
+                  {dateRange === "30d" && "Last 30 days"}
+                  {dateRange === "90d" && "Last 90 days"}
+                  {dateRange === "custom" && customDate && format(customDate, "PPP")}
+                  {dateRange === "custom" && !customDate && "Select a date"}
+                </p>
               </CardContent>
             </Card>
             <Card>
