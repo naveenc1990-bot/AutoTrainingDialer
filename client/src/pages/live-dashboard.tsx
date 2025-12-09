@@ -27,7 +27,12 @@ export default function LiveDashboard() {
     queryKey: ["/api/campaigns"],
   });
 
-  const activeCalls = callLogs.filter(log => log.status === "initiated" || log.status === "ringing" || log.status === "in-progress");
+  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+  const activeCalls = callLogs.filter(log => {
+    const isActiveStatus = log.status === "initiated" || log.status === "ringing" || log.status === "in-progress";
+    const isRecent = new Date(log.startedAt) >= fiveMinutesAgo;
+    return isActiveStatus && isRecent;
+  });
   const recentCalls = callLogs
     .filter(log => log.status === "completed" || log.status === "no-answer" || log.status === "busy")
     .slice(0, 10);
