@@ -71,7 +71,7 @@ export function generateTwiML(message: string, gatherUrl?: string, collectPhoneN
       input: ["dtmf"],
       action: gatherUrl,
       method: "POST",
-      timeout: 60
+      timeout: 30
     };
 
     if (collectPhoneNumber) {
