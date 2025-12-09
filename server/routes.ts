@@ -100,11 +100,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const contactsToCreate = phoneNumbers.map(phone => phone);
       const contacts = await storage.createContactsBulk(contactsToCreate);
       
+      console.log(`[Bulk Upload] Created ${contacts.length} contacts, now associating with campaign ${campaign.id}`);
+      
       const contactsWithCampaign = await Promise.all(contacts.map(contact => 
         storage.updateContact(contact.id, { campaignId: campaign.id })
       ));
 
-      res.status(201).json({ count: contacts.length, contacts });
+      console.log(`[Bulk Upload] Successfully associated ${contactsWithCampaign.length} contacts with campaign`);
+      
+      res.status(201).json({ count: contactsWithCampaign.length, contacts: contactsWithCampaign });
     } catch (error) {
       console.error("[Bulk Upload] Error:", error);
       res.status(400).json({ error: "Invalid bulk data" });
