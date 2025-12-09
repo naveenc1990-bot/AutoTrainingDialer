@@ -18,6 +18,19 @@ import {
 import { db } from "../db";
 import { eq, and, lt } from "drizzle-orm";
 
+// Normalize phone numbers to ensure proper formatting for Twilio
+function normalizePhoneNumber(phone: string): string {
+  // Remove all spaces, dashes, parentheses
+  let cleaned = phone.replace(/[\s\-()]/g, "");
+  
+  // If it doesn't start with +, assume US number and add +1
+  if (!cleaned.startsWith("+")) {
+    cleaned = "+" + cleaned;
+  }
+  
+  return cleaned;
+}
+
 export interface IStorage {
   getCampaigns(): Promise<Campaign[]>;
   getCampaign(id: string): Promise<Campaign | undefined>;
@@ -92,16 +105,31 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getContacts(): Promise<Contact[]> {
-    return await db.select().from(contacts);
+    const allContacts = await db.select().from(contacts);
+    // Normalize all phone numbers when retrieving
+    return allContacts.map(contact => ({
+      ...contact,
+      phoneNumber: normalizePhoneNumber(contact.phoneNumber)
+    }));
   }
 
   async getContact(id: string): Promise<Contact | undefined> {
     const result = await db.select().from(contacts).where(eq(contacts.id, id));
-    return result[0];
+    if (!result[0]) return undefined;
+    // Normalize phone number
+    return {
+      ...result[0],
+      phoneNumber: normalizePhoneNumber(result[0].phoneNumber)
+    };
   }
 
   async getContactsByCampaign(campaignId: string): Promise<Contact[]> {
-    return await db.select().from(contacts).where(eq(contacts.campaignId, campaignId));
+    const campaignContacts = await db.select().from(contacts).where(eq(contacts.campaignId, campaignId));
+    // Normalize all phone numbers when retrieving
+    return campaignContacts.map(contact => ({
+      ...contact,
+      phoneNumber: normalizePhoneNumber(contact.phoneNumber)
+    }));
   }
 
   async createContact(insertContact: InsertContact): Promise<Contact> {

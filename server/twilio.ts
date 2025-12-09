@@ -11,6 +11,19 @@ if (!accountSid || !authToken || !phoneNumber) {
 export const twilioClient = accountSid && authToken ? twilio(accountSid, authToken) : null;
 export const twilioPhoneNumber = phoneNumber;
 
+// Normalize phone numbers to ensure proper formatting for Twilio
+function normalizePhoneNumber(phone: string): string {
+  // Remove all spaces, dashes, parentheses
+  let cleaned = phone.replace(/[\s\-()]/g, "");
+  
+  // If it doesn't start with +, assume US number and add +1
+  if (!cleaned.startsWith("+")) {
+    cleaned = "+" + cleaned;
+  }
+  
+  return cleaned;
+}
+
 export async function makeCall(to: string, callbackUrl: string): Promise<string | null> {
   if (!twilioClient || !twilioPhoneNumber) {
     console.error("Twilio not configured");
@@ -18,12 +31,16 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
   }
 
   try {
+    // Normalize phone number before calling
+    const normalizedTo = normalizePhoneNumber(to);
+    console.log(`[Twilio] Making call to ${to} (normalized: ${normalizedTo})`);
+    
     const statusCallbackUrl = callbackUrl.replace("/voice", "/status");
     const recordingStatusCallbackUrl = callbackUrl.replace("/voice", "/recording");
     const amdCallbackUrl = callbackUrl.replace("/voice", "/amd");
     
     const call = await twilioClient.calls.create({
-      to,
+      to: normalizedTo,
       from: twilioPhoneNumber,
       url: callbackUrl,
       statusCallback: statusCallbackUrl,
