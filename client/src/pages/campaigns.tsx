@@ -15,6 +15,7 @@ import type { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 
 const formSchema = insertCampaignSchema.extend({
   name: insertCampaignSchema.shape.name.min(1, "Name is required"),
@@ -29,6 +30,7 @@ export default function Campaigns() {
   const [uploadedPhoneNumbers, setUploadedPhoneNumbers] = useState<Array<{ phoneNumber: string; timezone: string }>>([]);
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [campaignToViewContacts, setCampaignToViewContacts] = useState<string | null>(null);
+  const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
   const { toast } = useToast();
 
   const { data: campaigns = [], isLoading } = useQuery<Campaign[]>({
@@ -191,6 +193,31 @@ export default function Campaigns() {
       toast({
         title: "Delete failed",
         description: "Failed to delete the contact.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const bulkDeleteContactsMutation = useMutation({
+    mutationFn: async (contactIds: string[]) => {
+      const results = await Promise.all(
+        contactIds.map(id => apiRequest("DELETE", `/api/contacts/${id}`, undefined))
+      );
+      return results;
+    },
+    onSuccess: (_, contactIds) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      setSelectedContactIds(new Set());
+      toast({
+        title: "Contacts deleted",
+        description: `${contactIds.length} phone numbers have been removed.`,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Delete failed",
+        description: "Failed to delete some contacts.",
         variant: "destructive",
       });
     },
@@ -772,42 +799,110 @@ export default function Campaigns() {
                     </Button>
                   </div>
                 </CardContent>
-                {campaignToViewContacts === campaign.id && (
+                {campaignToViewContacts === campaign.id && (() => {
+                  const campaignContacts = contacts.filter(c => c.campaignId === campaign.id);
+                  const allSelected = campaignContacts.length > 0 && campaignContacts.every(c => selectedContactIds.has(c.id));
+                  const someSelected = campaignContacts.some(c => selectedContactIds.has(c.id));
+                  
+                  return (
                   <CardContent className="border-t pt-4">
                     <div className="space-y-3">
-                      <h4 className="font-medium text-sm">Phone Numbers ({contacts.filter(c => c.campaignId === campaign.id).length})</h4>
-                      {contacts.filter(c => c.campaignId === campaign.id).length === 0 ? (
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-medium text-sm">Phone Numbers ({campaignContacts.length})</h4>
+                        {campaignContacts.length > 0 && (
+                          <div className="flex items-center gap-2">
+                            {someSelected && (
+                              <Button
+                                variant="destructive"
+                                size="sm"
+                                onClick={() => {
+                                  const selectedIds = Array.from(selectedContactIds).filter(id => 
+                                    campaignContacts.some(c => c.id === id)
+                                  );
+                                  if (confirm(`Delete ${selectedIds.length} selected phone numbers?`)) {
+                                    bulkDeleteContactsMutation.mutate(selectedIds);
+                                  }
+                                }}
+                                disabled={bulkDeleteContactsMutation.isPending}
+                                data-testid="button-delete-selected"
+                              >
+                                <Trash2 className="mr-2 h-3 w-3" />
+                                Delete Selected ({Array.from(selectedContactIds).filter(id => campaignContacts.some(c => c.id === id)).length})
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      {campaignContacts.length === 0 ? (
                         <p className="text-xs text-muted-foreground">No phone numbers uploaded yet</p>
                       ) : (
-                        <div className="max-h-64 overflow-y-auto space-y-2">
-                          {contacts.filter(c => c.campaignId === campaign.id).map((contact) => (
-                            <div key={contact.id} className="flex items-center justify-between rounded bg-muted p-2 text-xs">
-                              <div className="font-mono">{contact.phoneNumber} <span className="text-muted-foreground">({contact.timezone})</span></div>
-                              <div className="flex items-center gap-1">
-                                {contact.doNotCall && <Badge variant="outline" className="text-xs">DNC</Badge>}
-                                <Badge variant={contact.status === "pending" ? "outline" : "secondary"} className="text-xs">{contact.status}</Badge>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6 text-destructive hover:text-destructive"
-                                  onClick={() => {
-                                    if (confirm(`Delete ${contact.phoneNumber} from this campaign?`)) {
-                                      deleteContactMutation.mutate(contact.id);
-                                    }
-                                  }}
-                                  disabled={deleteContactMutation.isPending}
-                                  data-testid={`button-delete-contact-${contact.id}`}
-                                >
-                                  <X className="h-3 w-3" />
-                                </Button>
+                        <>
+                          <div className="flex items-center gap-2 p-2 bg-muted/50 rounded">
+                            <Checkbox
+                              id={`select-all-${campaign.id}`}
+                              checked={allSelected}
+                              onCheckedChange={(checked) => {
+                                const newSelected = new Set(selectedContactIds);
+                                if (checked) {
+                                  campaignContacts.forEach(c => newSelected.add(c.id));
+                                } else {
+                                  campaignContacts.forEach(c => newSelected.delete(c.id));
+                                }
+                                setSelectedContactIds(newSelected);
+                              }}
+                              data-testid={`checkbox-select-all-${campaign.id}`}
+                            />
+                            <label htmlFor={`select-all-${campaign.id}`} className="text-xs font-medium cursor-pointer">
+                              Select All
+                            </label>
+                          </div>
+                          <div className="max-h-64 overflow-y-auto space-y-2">
+                            {campaignContacts.map((contact) => (
+                              <div key={contact.id} className="flex items-center justify-between rounded bg-muted p-2 text-xs">
+                                <div className="flex items-center gap-2">
+                                  <Checkbox
+                                    id={`contact-${contact.id}`}
+                                    checked={selectedContactIds.has(contact.id)}
+                                    onCheckedChange={(checked) => {
+                                      const newSelected = new Set(selectedContactIds);
+                                      if (checked) {
+                                        newSelected.add(contact.id);
+                                      } else {
+                                        newSelected.delete(contact.id);
+                                      }
+                                      setSelectedContactIds(newSelected);
+                                    }}
+                                    data-testid={`checkbox-contact-${contact.id}`}
+                                  />
+                                  <div className="font-mono">{contact.phoneNumber} <span className="text-muted-foreground">({contact.timezone})</span></div>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  {contact.doNotCall && <Badge variant="outline" className="text-xs">DNC</Badge>}
+                                  <Badge variant={contact.status === "pending" ? "outline" : "secondary"} className="text-xs">{contact.status}</Badge>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6 text-destructive hover:text-destructive"
+                                    onClick={() => {
+                                      if (confirm(`Delete ${contact.phoneNumber} from this campaign?`)) {
+                                        deleteContactMutation.mutate(contact.id);
+                                      }
+                                    }}
+                                    disabled={deleteContactMutation.isPending}
+                                    data-testid={`button-delete-contact-${contact.id}`}
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </Button>
+                                </div>
                               </div>
-                            </div>
-                          ))}
-                        </div>
+                            ))}
+                          </div>
+                        </>
                       )}
                     </div>
                   </CardContent>
-                )}
+                  );
+                })()}
               </Card>
             ))}
           </div>
