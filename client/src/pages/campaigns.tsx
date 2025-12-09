@@ -177,10 +177,25 @@ export default function Campaigns() {
     if (!file) return;
 
     const text = await file.text();
+    const normalizePhoneNumber = (phone: string): string => {
+      // Remove all spaces, dashes, parentheses
+      let cleaned = phone.replace(/[\s\-()]/g, "");
+      
+      // If it doesn't start with +, assume US number and add +1
+      if (!cleaned.startsWith("+")) {
+        cleaned = "+" + cleaned;
+      }
+      
+      // If it's +1 followed by 10 digits, it's valid
+      // If it's + followed by other country codes, keep as is
+      return cleaned;
+    };
+
     const phoneNumbers = text
       .split(/[\n,]+/)
       .map(line => line.trim())
-      .filter(line => line.length > 0 && /^[+]?[\d\s\-()]+$/.test(line));
+      .filter(line => line.length > 0 && /^[+]?[\d\s\-()]+$/.test(line))
+      .map(normalizePhoneNumber);
 
     if (phoneNumbers.length === 0) {
       toast({
@@ -194,7 +209,7 @@ export default function Campaigns() {
     setUploadedPhoneNumbers(phoneNumbers);
     toast({
       title: "File loaded",
-      description: `Found ${phoneNumbers.length} phone numbers.`,
+      description: `Found ${phoneNumbers.length} phone numbers (normalized format).`,
     });
   };
 

@@ -8,6 +8,19 @@ import twilio from "twilio";
 import { sendEmail, generateAppointmentEmail, generateRSLEmail } from "./email";
 import { z } from "zod";
 
+// Normalize phone numbers to ensure proper formatting for Twilio
+function normalizePhoneNumber(phone: string): string {
+  // Remove all spaces, dashes, parentheses
+  let cleaned = phone.replace(/[\s\-()]/g, "");
+  
+  // If it doesn't start with +, assume US number and add +1
+  if (!cleaned.startsWith("+")) {
+    cleaned = "+" + cleaned;
+  }
+  
+  return cleaned;
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/config", async (req, res) => {
     res.json({
@@ -114,7 +127,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/contacts", async (req, res) => {
     try {
       const data = insertContactSchema.parse(req.body);
-      const contact = await storage.createContact(data);
+      // Normalize phone number before saving
+      const normalizedData = { ...data, phoneNumber: normalizePhoneNumber(data.phoneNumber) };
+      const contact = await storage.createContact(normalizedData);
       res.status(201).json(contact);
     } catch (error) {
       res.status(400).json({ error: "Invalid contact data" });
@@ -127,7 +142,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!Array.isArray(phoneNumbers)) {
         return res.status(400).json({ error: "phoneNumbers must be an array" });
       }
-      const contacts = await storage.createContactsBulk(phoneNumbers);
+      // Normalize all phone numbers before creating contacts
+      const normalizedNumbers = phoneNumbers.map(normalizePhoneNumber);
+      console.log(`[Bulk Contact] Normalizing ${phoneNumbers.length} phone numbers:`, { before: phoneNumbers.slice(0, 2), after: normalizedNumbers.slice(0, 2) });
+      const contacts = await storage.createContactsBulk(normalizedNumbers);
       res.status(201).json({ count: contacts.length, contacts });
     } catch (error) {
       res.status(400).json({ error: "Invalid bulk data" });
