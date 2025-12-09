@@ -59,9 +59,15 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
       asyncAmdStatusCallback: amdCallbackUrl,
       asyncAmdStatusCallbackMethod: "POST",
     });
+    console.log(`[Twilio] ✅ Call successful for ${normalizedTo} - SID: ${call.sid}`);
     return call.sid;
-  } catch (error) {
-    console.error("Error making call:", error);
+  } catch (error: any) {
+    console.error(`[Twilio] ❌ Call failed for ${normalizePhoneNumber(to)}:`, {
+      message: error?.message || "Unknown error",
+      code: error?.code || "UNKNOWN",
+      status: error?.status || "UNKNOWN",
+      details: error?.details || "No details",
+    });
     return null;
   }
 }
