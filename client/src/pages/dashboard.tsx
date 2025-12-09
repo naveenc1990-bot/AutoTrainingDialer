@@ -96,6 +96,7 @@ export default function Dashboard() {
     option1: trainingCalls.filter(c => c.outcome === "accepted").length,
     option2: trainingCalls.filter(c => c.outcome === "declined").length,
     option3: trainingCalls.filter(c => c.outcome === "do-not-call").length,
+    option4: trainingCalls.filter(c => c.outcome === "callback-scheduled").length,
   };
 
   const recentCalls = filteredCallLogs.slice(0, 10);
@@ -380,6 +381,18 @@ export default function Dashboard() {
                   </div>
                   <div className="h-1 w-full rounded-full bg-muted">
                     <div className="h-1 rounded-full bg-chart-5" style={{ width: `${trainingCalls.length > 0 ? (trainingStats.option3 / trainingCalls.length) * 100 : 0}%` }} />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Option 4: Callback Scheduled</p>
+                      <p className="text-xs text-muted-foreground">Requested callback in 3 days</p>
+                    </div>
+                    <p className="text-2xl font-bold text-chart-3">{trainingStats.option4}</p>
+                  </div>
+                  <div className="h-1 w-full rounded-full bg-muted">
+                    <div className="h-1 rounded-full bg-chart-3" style={{ width: `${trainingCalls.length > 0 ? (trainingStats.option4 / trainingCalls.length) * 100 : 0}%` }} />
                   </div>
                 </div>
                 <div className="border-t pt-4 mt-4">

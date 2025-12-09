@@ -31,6 +31,7 @@ export default function CallReport() {
       case "declined": return "Option 2: Declined";
       case "declined-link-sent": return "Option 2: Declined (Link Sent)";
       case "do-not-call": return "Option 3: Do Not Call";
+      case "callback-scheduled": return "Option 4: Callback Scheduled";
       case "abandoned": return "Abandoned (No Response)";
       case "rsl_emailed": return "Option 1: RSL Emailed";
       case "transferred_to_support": return "Option 4: Transferred to Support";
@@ -62,6 +63,8 @@ export default function CallReport() {
         return <Badge className="bg-purple-500 text-white">Option 4</Badge>;
       case "callback_requested":
         return <Badge className="bg-orange-500 text-white">Option 3</Badge>;
+      case "callback-scheduled":
+        return <Badge className="bg-cyan-500 text-white">Option 4</Badge>;
       case "no-answer":
         return <Badge variant="outline">No Answer</Badge>;
       default:
@@ -86,6 +89,7 @@ export default function CallReport() {
       if (outcomeFilter === "accepted") return log.outcome === "accepted" || log.outcome === "accepted-sms-failed";
       if (outcomeFilter === "declined") return log.outcome === "declined" || log.outcome === "declined-link-sent";
       if (outcomeFilter === "dnc") return log.outcome === "do-not-call";
+      if (outcomeFilter === "callback") return log.outcome === "callback-scheduled";
       if (outcomeFilter === "abandoned") return log.outcome === "abandoned";
       if (outcomeFilter === "no-answer") return log.outcome === "no-answer" || log.status === "no-answer";
       if (outcomeFilter === "in-progress") return log.status === "initiated" || log.status === "ringing" || log.status === "in-progress";
@@ -98,6 +102,7 @@ export default function CallReport() {
     accepted: filteredLogs.filter(l => l.outcome === "accepted" || l.outcome === "accepted-sms-failed").length,
     declined: filteredLogs.filter(l => l.outcome === "declined" || l.outcome === "declined-link-sent").length,
     dnc: filteredLogs.filter(l => l.outcome === "do-not-call").length,
+    callback: filteredLogs.filter(l => l.outcome === "callback-scheduled").length,
     abandoned: filteredLogs.filter(l => l.outcome === "abandoned").length,
     noAnswer: filteredLogs.filter(l => l.outcome === "no-answer" || l.status === "no-answer").length,
     inProgress: filteredLogs.filter(l => l.status === "initiated" || l.status === "ringing" || l.status === "in-progress").length,
@@ -168,6 +173,7 @@ export default function CallReport() {
               <SelectItem value="accepted">Accepted (Option 1)</SelectItem>
               <SelectItem value="declined">Declined (Option 2)</SelectItem>
               <SelectItem value="dnc">Do Not Call (Option 3)</SelectItem>
+              <SelectItem value="callback">Callback Scheduled (Option 4)</SelectItem>
               <SelectItem value="abandoned">Abandoned</SelectItem>
               <SelectItem value="no-answer">No Answer</SelectItem>
               <SelectItem value="in-progress">In Progress</SelectItem>
@@ -175,7 +181,7 @@ export default function CallReport() {
           </Select>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-6">
+        <div className="grid gap-4 md:grid-cols-7">
           <Card>
             <CardHeader className="space-y-0 pb-2">
               <p className="text-xs font-medium text-muted-foreground">Total</p>
@@ -206,6 +212,14 @@ export default function CallReport() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-red-600">{stats.dnc}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-cyan-200 dark:border-cyan-800">
+            <CardHeader className="space-y-0 pb-2">
+              <p className="text-xs font-medium text-cyan-600">Callback</p>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-cyan-600">{stats.callback}</div>
             </CardContent>
           </Card>
           <Card>
