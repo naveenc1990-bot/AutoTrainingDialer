@@ -86,6 +86,18 @@ export default function Dashboard() {
   const answeredCalls = successfulCalls + declinedCalls + abandonedCalls;
   const successRate = answeredCalls > 0 ? Math.round((successfulCalls / answeredCalls) * 100) : 0;
 
+  const trainingCampaigns = campaigns.filter(c => c.type === "training");
+  const trainingCalls = filteredCallLogs.filter(log => {
+    const campaign = campaigns.find(c => c.id === log.campaignId);
+    return campaign?.type === "training";
+  });
+  
+  const trainingStats = {
+    option1: trainingCalls.filter(c => c.outcome === "accepted").length,
+    option2: trainingCalls.filter(c => c.outcome === "declined").length,
+    option3: trainingCalls.filter(c => c.outcome === "do-not-call").length,
+  };
+
   const recentCalls = filteredCallLogs.slice(0, 10);
 
   const isLoading = campaignsLoading || callLogsLoading || appointmentsLoading;
@@ -327,6 +339,55 @@ export default function Dashboard() {
               )}
             </CardContent>
           </Card>
+
+          {trainingCalls.length > 0 && (
+            <Card>
+              <CardHeader className="space-y-0 pb-2">
+                <CardTitle className="text-lg font-medium">Training Campaign Report</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Option 1: Schedule Training</p>
+                      <p className="text-xs text-muted-foreground">Accepted training invitation</p>
+                    </div>
+                    <p className="text-2xl font-bold text-chart-2">{trainingStats.option1}</p>
+                  </div>
+                  <div className="h-1 w-full rounded-full bg-muted">
+                    <div className="h-1 rounded-full bg-chart-2" style={{ width: `${trainingCalls.length > 0 ? (trainingStats.option1 / trainingCalls.length) * 100 : 0}%` }} />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Option 2: Skip Training</p>
+                      <p className="text-xs text-muted-foreground">Declined training invitation</p>
+                    </div>
+                    <p className="text-2xl font-bold text-chart-4">{trainingStats.option2}</p>
+                  </div>
+                  <div className="h-1 w-full rounded-full bg-muted">
+                    <div className="h-1 rounded-full bg-chart-4" style={{ width: `${trainingCalls.length > 0 ? (trainingStats.option2 / trainingCalls.length) * 100 : 0}%` }} />
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium">Option 3: Do Not Call</p>
+                      <p className="text-xs text-muted-foreground">Opted out of calls</p>
+                    </div>
+                    <p className="text-2xl font-bold text-chart-5">{trainingStats.option3}</p>
+                  </div>
+                  <div className="h-1 w-full rounded-full bg-muted">
+                    <div className="h-1 rounded-full bg-chart-5" style={{ width: `${trainingCalls.length > 0 ? (trainingStats.option3 / trainingCalls.length) * 100 : 0}%` }} />
+                  </div>
+                </div>
+                <div className="border-t pt-4 mt-4">
+                  <p className="text-xs text-muted-foreground">Total Training Calls: {trainingCalls.length}</p>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

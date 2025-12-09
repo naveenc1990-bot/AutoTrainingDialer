@@ -111,7 +111,7 @@ export default function Campaigns() {
     mutationFn: async (campaignId: string) => {
       return await apiRequest("POST", `/api/campaigns/${campaignId}/bulk-call`, {});
     },
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
       toast({
         title: "Bulk calls initiated",
@@ -132,7 +132,7 @@ export default function Campaigns() {
       if (!selectedCampaign || uploadedPhoneNumbers.length === 0) return null;
       return await apiRequest("POST", `/api/campaigns/${selectedCampaign.id}/bulk-contacts`, { phoneNumbers: uploadedPhoneNumbers });
     },
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
       setUploadDialogOpen(false);
       setUploadedPhoneNumbers([]);
@@ -146,6 +146,27 @@ export default function Campaigns() {
       toast({
         title: "Upload failed",
         description: "Failed to upload phone numbers.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const initiateCallMutation = useMutation({
+    mutationFn: async ({ campaignId, contactId, phoneNumber }: { campaignId: string; contactId: string; phoneNumber: string }) => {
+      return await apiRequest("POST", "/api/calls/initiate", { campaignId, contactId, phoneNumber });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
+      setSelectedCampaign(null);
+      toast({
+        title: "Call initiated",
+        description: "The call has been started successfully.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Call failed",
+        description: "Failed to initiate the call. Check your Twilio configuration.",
         variant: "destructive",
       });
     },
@@ -210,9 +231,21 @@ export default function Campaigns() {
   };
 
   const handleStartBulkCall = (campaign: Campaign) => {
+    if (campaign.status === "paused") {
+      toast({
+        title: "Campaign paused",
+        description: "Cannot start calls while campaign is paused. Click Start to activate first.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (confirm(`Start calling all contacts in "${campaign.name}"? This will initiate calls to all uploaded phone numbers.`)) {
       bulkCallMutation.mutate(campaign.id);
     }
+  };
+
+  const handleCallIndividual = (campaign: Campaign) => {
+    setSelectedCampaign(campaign);
   };
 
   return (
@@ -609,12 +642,21 @@ export default function Campaigns() {
                       variant="outline"
                       size="sm"
                       onClick={() => handleStartBulkCall(campaign)}
-                      disabled={bulkCallMutation.isPending}
+                      disabled={bulkCallMutation.isPending || campaign.status === "paused"}
                       className="flex-1"
                       data-testid={`button-start-calls-${campaign.id}`}
                     >
                       <Phone className="mr-2 h-4 w-4" />
                       {bulkCallMutation.isPending ? "Calling..." : "Start Calls"}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => handleCallIndividual(campaign)}
+                      data-testid={`button-call-individual-${campaign.id}`}
+                      title="Call individual contact"
+                    >
+                      <Phone className="h-4 w-4" />
                     </Button>
                     <Button
                       variant="outline"
@@ -644,6 +686,54 @@ export default function Campaigns() {
           </div>
         )}
 
+        {selectedCampaign && (
+          <Dialog open={!!selectedCampaign} onOpenChange={(open) => !open && setSelectedCampaign(null)}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Call Individual Contact</DialogTitle>
+                <DialogDescription>
+                  Select a contact to call in {selectedCampaign.name}
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Select Contact</label>
+                  <select
+                    id="contact-select"
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    data-testid="select-contact-individual"
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        const contact = contacts.find(c => c.id === e.target.value);
+                        if (contact) {
+                          initiateCallMutation.mutate({
+                            campaignId: selectedCampaign.id,
+                            contactId: contact.id,
+                            phoneNumber: contact.phoneNumber,
+                          });
+                        }
+                      }
+                    }}
+                  >
+                    <option value="">Choose a contact...</option>
+                    {contacts
+                      .filter(c => c.campaignId === selectedCampaign.id)
+                      .map((contact) => (
+                        <option key={contact.id} value={contact.id}>
+                          {contact.phoneNumber}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                {contacts.filter(c => c.campaignId === selectedCampaign.id).length === 0 && (
+                  <p className="text-sm text-muted-foreground">
+                    No contacts in this campaign. Upload phone numbers first.
+                  </p>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
       </div>
     </div>
   );

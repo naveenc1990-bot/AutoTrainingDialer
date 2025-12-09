@@ -84,10 +84,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Campaign not found" });
       }
 
-      const contacts = await storage.createContactsBulk(phoneNumbers.map(phone => ({
-        phoneNumber: phone,
-        campaignId: campaign.id
-      })));
+      const contactsToCreate = phoneNumbers.map(phone => phone);
+      const contacts = await storage.createContactsBulk(contactsToCreate);
+      
+      const contactsWithCampaign = await Promise.all(contacts.map(contact => 
+        storage.updateContact(contact.id, { campaignId: campaign.id })
+      ));
 
       res.status(201).json({ count: contacts.length, contacts });
     } catch (error) {
