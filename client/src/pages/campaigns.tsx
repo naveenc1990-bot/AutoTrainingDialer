@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Play, Pause, Trash2, Edit2, Phone, Upload } from "lucide-react";
+import { Plus, Play, Pause, Trash2, Edit2, Phone, Upload, X } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -170,6 +170,27 @@ export default function Campaigns() {
       toast({
         title: "Call failed",
         description: "Failed to initiate the call. Check your Twilio configuration.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteContactMutation = useMutation({
+    mutationFn: async (contactId: string) => {
+      return await apiRequest("DELETE", `/api/contacts/${contactId}`, undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/campaigns"] });
+      toast({
+        title: "Contact deleted",
+        description: "The phone number has been removed.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Delete failed",
+        description: "Failed to delete the contact.",
         variant: "destructive",
       });
     },
@@ -762,9 +783,23 @@ export default function Campaigns() {
                           {contacts.filter(c => c.campaignId === campaign.id).map((contact) => (
                             <div key={contact.id} className="flex items-center justify-between rounded bg-muted p-2 text-xs">
                               <div className="font-mono">{contact.phoneNumber} <span className="text-muted-foreground">({contact.timezone})</span></div>
-                              <div className="flex gap-1">
+                              <div className="flex items-center gap-1">
                                 {contact.doNotCall && <Badge variant="outline" className="text-xs">DNC</Badge>}
                                 <Badge variant={contact.status === "pending" ? "outline" : "secondary"} className="text-xs">{contact.status}</Badge>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-destructive hover:text-destructive"
+                                  onClick={() => {
+                                    if (confirm(`Delete ${contact.phoneNumber} from this campaign?`)) {
+                                      deleteContactMutation.mutate(contact.id);
+                                    }
+                                  }}
+                                  disabled={deleteContactMutation.isPending}
+                                  data-testid={`button-delete-contact-${contact.id}`}
+                                >
+                                  <X className="h-3 w-3" />
+                                </Button>
                               </div>
                             </div>
                           ))}

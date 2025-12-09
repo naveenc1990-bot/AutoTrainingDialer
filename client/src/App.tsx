@@ -12,6 +12,8 @@ import Contacts from "@/pages/contacts";
 import CallLogs from "@/pages/call-logs";
 import Availability from "@/pages/availability";
 import Reports from "@/pages/reports";
+import CallReport from "@/pages/call-report";
+import LiveDashboard from "@/pages/live-dashboard";
 import Settings from "@/pages/settings";
 import NotFound from "@/pages/not-found";
 
@@ -24,6 +26,8 @@ function Router() {
       <Route path="/call-logs" component={CallLogs} />
       <Route path="/availability" component={Availability} />
       <Route path="/reports" component={Reports} />
+      <Route path="/call-report" component={CallReport} />
+      <Route path="/live" component={LiveDashboard} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>

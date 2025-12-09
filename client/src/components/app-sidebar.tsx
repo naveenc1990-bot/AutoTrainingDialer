@@ -1,4 +1,4 @@
-import { Home, Phone, Users, Calendar, BarChart3, Settings, PhoneCall } from "lucide-react";
+import { Home, Phone, Users, Calendar, BarChart3, Settings, PhoneCall, Activity, FileText } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -20,6 +20,11 @@ const menuItems = [
     icon: Home,
   },
   {
+    title: "Live Dialing",
+    url: "/live",
+    icon: Activity,
+  },
+  {
     title: "Campaigns",
     url: "/campaigns",
     icon: PhoneCall,
@@ -33,6 +38,11 @@ const menuItems = [
     title: "Call Logs",
     url: "/call-logs",
     icon: Phone,
+  },
+  {
+    title: "Call Report",
+    url: "/call-report",
+    icon: FileText,
   },
   {
     title: "Availability",
