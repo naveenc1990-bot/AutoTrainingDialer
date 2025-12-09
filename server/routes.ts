@@ -1682,6 +1682,166 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.sendFile(pdfPath);
   });
 
+  // API endpoint to manually trigger callback check
+  app.post("/api/callbacks/process", async (req, res) => {
+    try {
+      const result = await processScheduledCallbacks();
+      res.json(result);
+    } catch (error) {
+      console.error("[Callback] Error processing callbacks:", error);
+      res.status(500).json({ error: "Failed to process callbacks" });
+    }
+  });
+
+  // Get pending callbacks
+  app.get("/api/callbacks/pending", async (req, res) => {
+    try {
+      const contacts = await storage.getContacts();
+      const now = new Date();
+      const pendingCallbacks = contacts.filter(c => 
+        c.callbackScheduledFor && new Date(c.callbackScheduledFor) <= now && !c.doNotCall
+      );
+      const upcomingCallbacks = contacts.filter(c => 
+        c.callbackScheduledFor && new Date(c.callbackScheduledFor) > now && !c.doNotCall
+      );
+      res.json({
+        pending: pendingCallbacks.length,
+        upcoming: upcomingCallbacks.length,
+        pendingContacts: pendingCallbacks.map(c => ({
+          id: c.id,
+          phoneNumber: c.phoneNumber,
+          timezone: c.timezone,
+          callbackScheduledFor: c.callbackScheduledFor
+        })),
+        upcomingContacts: upcomingCallbacks.map(c => ({
+          id: c.id,
+          phoneNumber: c.phoneNumber,
+          timezone: c.timezone,
+          callbackScheduledFor: c.callbackScheduledFor
+        }))
+      });
+    } catch (error) {
+      console.error("[Callback] Error getting pending callbacks:", error);
+      res.status(500).json({ error: "Failed to get pending callbacks" });
+    }
+  });
+
+  // Background job: Process scheduled callbacks every 5 minutes
+  async function processScheduledCallbacks() {
+    console.log("[Callback Scheduler] Checking for due callbacks...");
+    
+    const contacts = await storage.getContacts();
+    const now = new Date();
+    
+    // Find contacts with callbacks scheduled for today or earlier
+    const dueCallbacks = contacts.filter(c => 
+      c.callbackScheduledFor && 
+      new Date(c.callbackScheduledFor) <= now && 
+      !c.doNotCall
+    );
+    
+    if (dueCallbacks.length === 0) {
+      console.log("[Callback Scheduler] No due callbacks found");
+      return { processed: 0, success: 0, failed: 0 };
+    }
+    
+    console.log(`[Callback Scheduler] Found ${dueCallbacks.length} due callbacks`);
+    
+    let successCount = 0;
+    let failedCount = 0;
+    
+    for (const contact of dueCallbacks) {
+      try {
+        // Find the campaign for this contact
+        const campaign = contact.campaignId ? await storage.getCampaign(contact.campaignId) : null;
+        
+        if (!campaign) {
+          console.log(`[Callback Scheduler] No campaign found for contact ${contact.phoneNumber}, skipping`);
+          // Clear the callback date so we don't keep trying
+          await storage.updateContact(contact.id, { callbackScheduledFor: null });
+          continue;
+        }
+        
+        // Only process training campaigns for now
+        if (campaign.type !== "training") {
+          console.log(`[Callback Scheduler] Contact ${contact.phoneNumber} is not in a training campaign, skipping`);
+          await storage.updateContact(contact.id, { callbackScheduledFor: null });
+          continue;
+        }
+        
+        console.log(`[Callback Scheduler] Initiating callback to ${contact.phoneNumber}`);
+        
+        // Build the callback URL - need to construct it since we don't have request context
+        const protocol = "https";
+        const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+        const callbackUrl = `${protocol}://${host}/api/twilio/voice`;
+        
+        // Make the call first to get callSid
+        const callSid = await makeCall(contact.phoneNumber, callbackUrl);
+        
+        if (callSid) {
+          // Create call log after successful call initiation
+          await storage.createCallLog({
+            campaignId: campaign.id,
+            contactId: contact.id,
+            phoneNumber: contact.phoneNumber,
+            status: "initiated",
+            callSid,
+            ivrPath: "callback-call-placed"
+          });
+          
+          // Clear the callback date after successful call initiation
+          await storage.updateContact(contact.id, { callbackScheduledFor: null });
+          
+          console.log(`[Callback Scheduler] Successfully initiated callback to ${contact.phoneNumber}`);
+          successCount++;
+        } else {
+          // Log the failed call attempt
+          await storage.createCallLog({
+            campaignId: campaign.id,
+            contactId: contact.id,
+            phoneNumber: contact.phoneNumber,
+            status: "failed",
+            outcome: "callback-failed",
+            ivrPath: "callback-failed"
+          });
+          failedCount++;
+          console.log(`[Callback Scheduler] Failed to initiate callback to ${contact.phoneNumber}`);
+        }
+        
+        // Add delay between calls (200ms)
+        await new Promise(resolve => setTimeout(resolve, 200));
+        
+      } catch (error) {
+        console.error(`[Callback Scheduler] Error processing callback for ${contact.phoneNumber}:`, error);
+        failedCount++;
+      }
+    }
+    
+    console.log(`[Callback Scheduler] Completed: ${successCount} successful, ${failedCount} failed`);
+    return { processed: dueCallbacks.length, success: successCount, failed: failedCount };
+  }
+  
+  // Start the callback scheduler - runs every 5 minutes
+  const CALLBACK_CHECK_INTERVAL = 5 * 60 * 1000; // 5 minutes
+  setInterval(async () => {
+    try {
+      await processScheduledCallbacks();
+    } catch (error) {
+      console.error("[Callback Scheduler] Error in scheduled check:", error);
+    }
+  }, CALLBACK_CHECK_INTERVAL);
+  
+  // Run initial check after 30 seconds (allow server to fully start)
+  setTimeout(async () => {
+    console.log("[Callback Scheduler] Running initial callback check...");
+    try {
+      await processScheduledCallbacks();
+    } catch (error) {
+      console.error("[Callback Scheduler] Error in initial check:", error);
+    }
+  }, 30000);
+
   const httpServer = createServer(app);
 
   return httpServer;
