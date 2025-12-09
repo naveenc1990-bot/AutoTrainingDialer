@@ -109,7 +109,8 @@ export default function Campaigns() {
 
   const bulkCallMutation = useMutation({
     mutationFn: async (campaignId: string) => {
-      return await apiRequest("POST", `/api/campaigns/${campaignId}/bulk-call`, {});
+      const res = await apiRequest("POST", `/api/campaigns/${campaignId}/bulk-call`, {});
+      return await res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
@@ -130,7 +131,8 @@ export default function Campaigns() {
   const bulkUploadMutation = useMutation({
     mutationFn: async () => {
       if (!selectedCampaign || uploadedPhoneNumbers.length === 0) return null;
-      return await apiRequest("POST", `/api/campaigns/${selectedCampaign.id}/bulk-contacts`, { phoneNumbers: uploadedPhoneNumbers });
+      const res = await apiRequest("POST", `/api/campaigns/${selectedCampaign.id}/bulk-contacts`, { phoneNumbers: uploadedPhoneNumbers });
+      return await res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
