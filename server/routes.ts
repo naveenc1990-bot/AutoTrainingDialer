@@ -429,7 +429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const callLog = callLogs.find(log => log.callSid === callSid);
     
     let gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
-    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training to help you use our system more effectively, at a time convenient for you. Say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls, say or press 4 if you want us to call you after 3 days. Once you choose option 1, you'll receive a text to book your preferred slot.";
+    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training session to help you use our system more effectively, at a time convenient for you. Please choose one of the following options: 1, Schedule training. 2, Skip training. 3, Stop receiving calls. 4, Call again after 3 days. You may say or press the number. If you choose option 1, you will receive a text message with a link to book your preferred slot.";
     
     if (callLog) {
       const campaign = await storage.getCampaign(callLog.campaignId);
