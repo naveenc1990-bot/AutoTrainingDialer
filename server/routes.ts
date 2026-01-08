@@ -435,7 +435,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const callResults = [];
       
-      // Call each number sequentially with 200ms delay between calls to avoid overwhelming Twilio API
+      // Call each number sequentially with 1 second delay between calls (Twilio's default limit is 1 CPS)
       for (const contact of sortedContacts) {
         try {
           const callSid = await makeCall(contact.phoneNumber, callbackUrl);
@@ -463,8 +463,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           callResults.push({ success: false, contact: contact.phoneNumber, error: String(error) });
         }
         
-        // Wait 200ms before calling the next number to prevent API overload
-        await new Promise(resolve => setTimeout(resolve, 200));
+        // Wait 1 second before calling the next number (Twilio's default CPS limit is 1 call/second)
+        await new Promise(resolve => setTimeout(resolve, 1000));
       }
       
       const successCount = callResults.filter(r => r.success).length;
@@ -1881,8 +1881,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`[Callback Scheduler] Failed to initiate callback to ${contact.phoneNumber}`);
         }
         
-        // Add delay between calls (200ms)
-        await new Promise(resolve => setTimeout(resolve, 200));
+        // Add delay between calls (1 second for Twilio CPS limit)
+        await new Promise(resolve => setTimeout(resolve, 1000));
         
       } catch (error) {
         console.error(`[Callback Scheduler] Error processing callback for ${contact.phoneNumber}:`, error);
