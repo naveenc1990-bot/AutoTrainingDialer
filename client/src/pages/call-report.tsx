@@ -53,7 +53,7 @@ export default function CallReport() {
       case "already_shipped":
         return <Badge variant="secondary">Option 2</Badge>;
       case "do-not-call":
-        return <Badge variant="destructive">Option 3/9</Badge>;
+        return <Badge variant="destructive">Option 3</Badge>;
       case "abandoned":
         return <Badge variant="outline">No Action - Disconnected</Badge>;
       case "rsl_emailed":
