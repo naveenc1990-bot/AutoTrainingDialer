@@ -257,7 +257,7 @@ export default function Dashboard() {
               title="Success Rate"
               value={`${successRate}%`}
               icon={CheckCircle}
-              description={`${successfulCalls} successful, ${declinedCalls} declined, ${abandonedCalls} abandoned`}
+              description={`${successfulCalls} successful, ${declinedCalls} declined, ${abandonedCalls} no action`}
             />
           </div>
         )}
@@ -321,7 +321,7 @@ export default function Dashboard() {
                             </Badge>
                           )}
                           {abandonedOutcomes.includes(call.outcome || "") && (
-                            <Badge variant="secondary">Abandoned</Badge>
+                            <Badge variant="secondary">No Action</Badge>
                           )}
                           {call.outcome === "no-answer" && (
                             <Badge variant="secondary">No Answer</Badge>

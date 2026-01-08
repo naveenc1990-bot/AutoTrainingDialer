@@ -78,7 +78,7 @@ export default function LiveDashboard() {
       case "do-not-call":
         return <Badge variant="destructive">Do Not Call</Badge>;
       case "abandoned":
-        return <Badge variant="outline">Abandoned</Badge>;
+        return <Badge variant="outline">No Action</Badge>;
       case "rsl_emailed":
         return <Badge className="bg-blue-500 text-white">RSL Emailed</Badge>;
       case "transferred_to_support":

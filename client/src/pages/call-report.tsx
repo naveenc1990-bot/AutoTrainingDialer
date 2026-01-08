@@ -32,7 +32,7 @@ export default function CallReport() {
       case "declined-link-sent": return "Option 2: Declined (Link Sent)";
       case "do-not-call": return "Option 3: Do Not Call";
       case "callback-scheduled": return "Option 4: Callback Scheduled";
-      case "abandoned": return "Abandoned (No Response)";
+      case "abandoned": return "No Action";
       case "rsl_emailed": return "Option 1: RSL Emailed";
       case "transferred_to_support": return "Option 4: Transferred to Support";
       case "callback_requested": return "Option 3: Callback Requested";
@@ -55,7 +55,7 @@ export default function CallReport() {
       case "do-not-call":
         return <Badge variant="destructive">Option 3/9</Badge>;
       case "abandoned":
-        return <Badge variant="outline">Abandoned</Badge>;
+        return <Badge variant="outline">No Action</Badge>;
       case "rsl_emailed":
       case "rsl_email_requested":
         return <Badge className="bg-blue-500 text-white">Option 1</Badge>;
@@ -174,7 +174,7 @@ export default function CallReport() {
               <SelectItem value="declined">Declined (Option 2)</SelectItem>
               <SelectItem value="dnc">Do Not Call (Option 3)</SelectItem>
               <SelectItem value="callback">Callback Scheduled (Option 4)</SelectItem>
-              <SelectItem value="abandoned">Abandoned</SelectItem>
+              <SelectItem value="abandoned">No Action</SelectItem>
               <SelectItem value="no-answer">No Answer</SelectItem>
               <SelectItem value="in-progress">In Progress</SelectItem>
             </SelectContent>
@@ -224,7 +224,7 @@ export default function CallReport() {
           </Card>
           <Card>
             <CardHeader className="space-y-0 pb-2">
-              <p className="text-xs font-medium text-muted-foreground">Abandoned</p>
+              <p className="text-xs font-medium text-muted-foreground">No Action</p>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stats.abandoned}</div>
