@@ -34,7 +34,7 @@ export const contacts = pgTable("contacts", {
 export const callLogs = pgTable("call_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   campaignId: varchar("campaign_id").notNull(),
-  contactId: varchar("contact_id").notNull(),
+  contactId: varchar("contact_id"),
   phoneNumber: text("phone_number").notNull(),
   status: text("status").notNull().default("initiated"),
   callSid: text("call_sid"),

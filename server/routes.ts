@@ -336,7 +336,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const callLog = await storage.createCallLog({
         campaignId,
-        contactId: "",
+        contactId: null,
         phoneNumber,
         status: "initiated",
         callSid,
