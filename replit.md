@@ -22,6 +22,17 @@ The backend is built with Express.js and TypeScript on Node.js, using ESM. It fe
 
 The system incorporates intelligent contact management features such as timezone-based dialing (EST → CST → MST → PST), a 48-hour cooldown period for contacts who accepted training (Option 1), permanent DNC for opt-outs (Option 3), and an automatic callback scheduler for contacts requesting a call later (Option 4). It supports multiple campaign types: Training, Device Recovery, and Sales & Demo, each with specific IVR flows and outcome tracking. Voicemail detection and configurable messages are integrated, along with call recording and transcription. A Live Dialing Dashboard provides real-time monitoring, and comprehensive call reports offer detailed analytics and CSV export.
 
+### Timezone Filtering
+
+When uploading contacts, you can include timezone information in the CSV file using the format: `+14085551234,EST` (phone number, timezone). Valid timezones are EST, CST, MST, PST. If no timezone is specified, EST is used as the default.
+
+When starting bulk calls, a timezone selection dialog appears allowing you to choose which timezone contacts to dial. The dialog shows:
+- Checkboxes for each timezone (EST, CST, MST, PST)
+- Contact count per timezone
+- Total contacts that will be called based on selection
+
+This allows you to dial contacts in specific timezones (e.g., only EST and CST during morning hours, then MST and PST in the afternoon).
+
 ## External Dependencies
 
 -   **Twilio:** Used for Voice API (outbound calling, AMD, TwiML, call recording, transcription), and SMS API (notifications, confirmations). Webhooks are used for status callbacks.
