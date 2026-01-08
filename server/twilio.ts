@@ -51,9 +51,7 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
       url: callbackUrl,
       statusCallback: statusCallbackUrl,
       statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
-      record: true,
-      recordingStatusCallback: recordingStatusCallbackUrl,
-      recordingStatusCallbackEvent: ["completed"],
+      record: false,
       machineDetection: "DetectMessageEnd",
       asyncAmd: "true",
       asyncAmdStatusCallback: amdCallbackUrl,
@@ -114,10 +112,7 @@ export function generateTwiML(message: string, gatherUrl?: string, collectPhoneN
     if (collectPhoneNumber) {
       gatherOptions.finishOnKey = "#";
     } else {
-      gatherOptions.input = ["dtmf", "speech"];
       gatherOptions.numDigits = 1;
-      gatherOptions.speechTimeout = "auto";
-      gatherOptions.hints = "one, two, three, 1, 2, 3, four, 4, five, 5";
     }
 
     const gather = twiml.gather(gatherOptions);
