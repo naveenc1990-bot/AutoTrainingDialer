@@ -483,7 +483,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const callLog = callLogs.find(log => log.callSid === callSid);
     
     let gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
-    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training session to help you use our system more effectively, at a time convenient for you. Please choose one of the following options: 1, Schedule training. 2, Skip training. 3, Stop receiving calls. 4, Call again after 3 days. You may say or press the number. If you choose option 1, you will receive a text message with a link to book your preferred slot.";
+    let message = "Hello! This is a call from Azuga. Thank you for being a valued customer. We'd like to offer a 30-minute training session to help you use our system more effectively, at a time convenient for you. Please press one of the following options: 1, Schedule training. 2, Skip training. 3, Stop receiving calls. 4, Call again after 3 days. If you choose option 1, you will receive a text message with a link to book your preferred slot.";
     
     if (callLog) {
       const campaign = await storage.getCampaign(callLog.campaignId);
@@ -653,7 +653,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
       
       const twiml = generateTwiML(
-        "Invalid selection. Please say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls, or say or press 4 if you want us to call you after 3 days.",
+        "Invalid selection. Please press 1 to schedule training, 2 to skip training, 3 to stop receiving calls, or 4 if you want us to call you after 3 days.",
         gatherUrl
       );
       
@@ -669,16 +669,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.get("/api/twilio/gather-initial", async (req, res) => {
-    console.log("[IVR] GET request to gather-initial (timeout case)");
-    const protocol = req.get("x-forwarded-proto") || req.protocol;
-    const baseUrl = `${protocol}://${req.get("host")}`;
-    const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
-    
-    const twiml = generateTwiML(
-      "We didn't receive your selection. Please say or press 1 to schedule training, say or press 2 to skip training, say or press 3 to stop receiving calls, or say or press 4 if you want us to call you after 3 days.",
-      gatherUrl
-    );
-    
+    console.log("[IVR] GET request to gather-initial (timeout case) - hanging up");
+    const twiml = generateTwiML("We didn't receive your selection. Goodbye.");
     res.type("text/xml");
     res.send(twiml);
   });
@@ -1326,7 +1318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const gatherUrl = `${baseUrl}/api/twilio/device-recovery/gather-initial`;
-      const message = "Sorry, I didn't understand that. Please say or press 1 to email the return label, say or press 2 if you've already shipped, say or press 3 to be called back later, or say or press 9 to stop receiving calls.";
+      const message = "Sorry, I didn't understand that. Please press 1 to email the return label, 2 if you've already shipped, 3 to be called back later, or 9 to stop receiving calls.";
       
       const twiml = generateTwiML(message, gatherUrl);
       res.type("text/xml");

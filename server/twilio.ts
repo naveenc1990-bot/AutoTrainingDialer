@@ -52,10 +52,6 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
       statusCallback: statusCallbackUrl,
       statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
       record: false,
-      machineDetection: "DetectMessageEnd",
-      asyncAmd: "true",
-      asyncAmdStatusCallback: amdCallbackUrl,
-      asyncAmdStatusCallbackMethod: "POST",
     });
     console.log(`[Twilio] ✅ Call successful for ${normalizedTo} - SID: ${call.sid}`);
     return call.sid;
@@ -106,7 +102,7 @@ export function generateTwiML(message: string, gatherUrl?: string, collectPhoneN
       input: ["dtmf"],
       action: gatherUrl,
       method: "POST",
-      timeout: 30
+      timeout: 10
     };
 
     if (collectPhoneNumber) {
