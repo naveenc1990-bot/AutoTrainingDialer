@@ -357,6 +357,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/campaigns/:id/bulk-call", async (req, res) => {
     try {
       const campaignId = req.params.id;
+      const { selectedTimezones } = req.body; // Optional: array of timezones to filter by (e.g., ["EST", "CST"])
       const campaign = await storage.getCampaign(campaignId);
       
       if (!campaign) {
@@ -366,7 +367,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const contacts = await storage.getContacts();
       
       // Get contacts in this campaign
-      const campaignContacts = contacts.filter(c => c.campaignId === campaignId);
+      let campaignContacts = contacts.filter(c => c.campaignId === campaignId);
+      
+      // Filter by selected timezones if provided
+      if (selectedTimezones && Array.isArray(selectedTimezones) && selectedTimezones.length > 0) {
+        campaignContacts = campaignContacts.filter(c => 
+          selectedTimezones.includes(c.timezone || "EST")
+        );
+        console.log(`[Bulk Call] Filtered to ${campaignContacts.length} contacts in timezones: ${selectedTimezones.join(", ")}`);
+      }
 
       // 48-hour cooldown: don't call if they accepted (Option 1) within last 48 hours
       // doNotCall flag is still permanent (for Option 3)
