@@ -1030,6 +1030,7 @@ export default function Campaigns() {
                           <div className="flex items-center gap-3">
                             <Checkbox 
                               checked={selectedTimezones.includes(tz)}
+                              onClick={(e) => e.stopPropagation()}
                               onCheckedChange={() => toggleTimezone(tz)}
                               data-testid={`checkbox-${tz.toLowerCase()}`}
                             />
