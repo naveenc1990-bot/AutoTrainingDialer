@@ -591,7 +591,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           outcome: "do-not-call"
         });
         
-        const contact = await storage.getContact(callLog.contactId);
+        const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
         if (contact) {
           await storage.updateContact(contact.id, { doNotCall: true });
         }
@@ -625,7 +625,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           outcome: "callback-scheduled"
         });
         
-        const contact = await storage.getContact(callLog.contactId);
+        const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
         if (contact) {
           await storage.updateContact(contact.id, { 
             callbackScheduledFor: callbackDate 
@@ -704,7 +704,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
           
           // Set 48-hour cooldown for Option 1 (accepted training)
-          const contact = await storage.getContact(callLog.contactId);
+          const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           if (contact) {
             await storage.updateContact(contact.id, { lastAcceptedAt: new Date() });
             console.log(`[IVR] Set 48-hour cooldown for ${contact.phoneNumber}`);
@@ -841,7 +841,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
           
           // Set 48-hour cooldown for Option 1 (accepted training)
-          const contact = await storage.getContact(callLog.contactId);
+          const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           if (contact) {
             await storage.updateContact(contact.id, { lastAcceptedAt: new Date() });
             console.log(`[IVR] Set 48-hour cooldown for ${contact.phoneNumber}`);
@@ -1015,7 +1015,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     if (callLog) {
       const appointment = await storage.createAppointment({
         callLogId: callLog.id,
-        contactId: callLog.contactId,
+        contactId: callLog.contactId || "",
         phoneNumber: phoneNumber,
         name: null,
         date: dayNameMap[dayDigit],
@@ -1034,7 +1034,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       // Set 48-hour cooldown for Option 1 (accepted training)
-      const contact = await storage.getContact(callLog.contactId);
+      const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
       if (contact) {
         await storage.updateContact(contact.id, { lastAcceptedAt: new Date() });
         console.log(`[IVR] Set 48-hour cooldown for ${contact.phoneNumber}`);
@@ -1220,7 +1220,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log("[Device Recovery] Option 1 - Email RSL selected");
         
         if (callLog) {
-          const contact = await storage.getContact(callLog.contactId);
+          const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           const emailOnFile = contact?.email;
 
           if (emailOnFile) {
@@ -1257,9 +1257,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             endedAt: new Date()
           });
 
-          await storage.updateContact(callLog.contactId, {
-            status: "completed"
-          });
+          if (callLog.contactId) {
+            await storage.updateContact(callLog.contactId, {
+              status: "completed"
+            });
+          }
         }
 
         const twiml = generateTwiML(
@@ -1299,9 +1301,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             endedAt: new Date()
           });
 
-          await storage.updateContact(callLog.contactId, {
-            doNotCall: true
-          });
+          if (callLog.contactId) {
+            await storage.updateContact(callLog.contactId, {
+              doNotCall: true
+            });
+          }
         }
 
         const twiml = generateTwiML(
@@ -1349,7 +1353,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const callLog = callLogs.find(log => log.callSid === callSid);
         
         if (callLog) {
-          const contact = await storage.getContact(callLog.contactId);
+          const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           const rslUrl = contact?.rslUrl || "https://example.com/rsl-placeholder";
           
           const { subject, html } = generateRSLEmail(contact?.name || "", rslUrl);
@@ -1529,7 +1533,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const callLog = callLogs.find(log => log.callSid === callSid);
         
         if (callLog) {
-          const contact = await storage.getContact(callLog.contactId);
+          const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           const rslUrl = contact?.rslUrl || "https://example.com/rsl-placeholder";
           
           const { subject, html } = generateRSLEmail(contact?.name || "", rslUrl);
@@ -1683,7 +1687,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log("[Sales] Option 3 - Do not call selected");
         
         if (callLog) {
-          const contact = await storage.getContact(callLog.contactId);
+          const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           if (contact) {
             await storage.updateContact(contact.id, { doNotCall: true });
           }
