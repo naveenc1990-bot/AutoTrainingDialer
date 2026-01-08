@@ -2,7 +2,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Upload, Trash2, Phone } from "lucide-react";
+import { Plus, Upload, Trash2, Phone, PhoneCall } from "lucide-react";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { insertContactSchema, type Contact, type Campaign } from "@shared/schema";
-import type { z } from "zod";
+import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -21,9 +21,17 @@ const formSchema = insertContactSchema.extend({
 
 type FormData = z.infer<typeof formSchema>;
 
+const quickDialSchema = z.object({
+  phoneNumber: z.string().regex(/^\+?1?\d{10,15}$/, "Invalid phone number format"),
+  campaignId: z.string().min(1, "Please select a campaign"),
+});
+
+type QuickDialData = z.infer<typeof quickDialSchema>;
+
 export default function Contacts() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
+  const [quickDialOpen, setQuickDialOpen] = useState(false);
   const { toast } = useToast();
 
   const { data: contacts = [], isLoading } = useQuery<Contact[]>({
@@ -46,6 +54,14 @@ export default function Contacts() {
     },
   });
 
+  const quickDialForm = useForm<QuickDialData>({
+    resolver: zodResolver(quickDialSchema),
+    defaultValues: {
+      phoneNumber: "",
+      campaignId: "",
+    },
+  });
+
   const createMutation = useMutation({
     mutationFn: async (data: FormData) => {
       return await apiRequest("POST", "/api/contacts", data);
@@ -57,6 +73,28 @@ export default function Contacts() {
       toast({
         title: "Contact added",
         description: "Contact has been added successfully.",
+      });
+    },
+  });
+
+  const quickDialMutation = useMutation({
+    mutationFn: async (data: QuickDialData) => {
+      return await apiRequest("POST", "/api/calls/quick-dial", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
+      setQuickDialOpen(false);
+      quickDialForm.reset();
+      toast({
+        title: "Call initiated",
+        description: "Dialing the number now...",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Call failed",
+        description: error.message || "Failed to initiate call",
+        variant: "destructive",
       });
     },
   });
@@ -268,6 +306,81 @@ export default function Contacts() {
                       </Button>
                       <Button type="submit" disabled={createMutation.isPending} data-testid="button-submit-contact">
                         {createMutation.isPending ? "Adding..." : "Add Contact"}
+                      </Button>
+                    </div>
+                  </form>
+                </Form>
+              </DialogContent>
+            </Dialog>
+            <Dialog open={quickDialOpen} onOpenChange={setQuickDialOpen}>
+              <DialogTrigger asChild>
+                <Button variant="default" data-testid="button-quick-dial">
+                  <PhoneCall className="mr-2 h-4 w-4" />
+                  Quick Dial
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Quick Dial</DialogTitle>
+                  <DialogDescription>
+                    Call a number without adding it to contacts
+                  </DialogDescription>
+                </DialogHeader>
+                <Form {...quickDialForm}>
+                  <form onSubmit={quickDialForm.handleSubmit((data) => quickDialMutation.mutate(data))} className="space-y-4">
+                    <FormField
+                      control={quickDialForm.control}
+                      name="phoneNumber"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Phone Number</FormLabel>
+                          <FormControl>
+                            <Input
+                              placeholder="+12125551234"
+                              className="font-mono"
+                              {...field}
+                              data-testid="input-quick-dial-number"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={quickDialForm.control}
+                      name="campaignId"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Campaign</FormLabel>
+                          <Select onValueChange={field.onChange} value={field.value || undefined}>
+                            <FormControl>
+                              <SelectTrigger data-testid="select-quick-dial-campaign">
+                                <SelectValue placeholder="Select campaign for IVR script" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {campaigns.map((campaign) => (
+                                <SelectItem key={campaign.id} value={campaign.id}>
+                                  {campaign.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <div className="flex justify-end gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setQuickDialOpen(false)}
+                        data-testid="button-cancel-quick-dial"
+                      >
+                        Cancel
+                      </Button>
+                      <Button type="submit" disabled={quickDialMutation.isPending} data-testid="button-dial-now">
+                        {quickDialMutation.isPending ? "Dialing..." : "Dial Now"}
                       </Button>
                     </div>
                   </form>

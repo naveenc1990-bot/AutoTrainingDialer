@@ -309,6 +309,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Quick dial - call a number without adding to contacts
+  app.post("/api/calls/quick-dial", async (req, res) => {
+    try {
+      const { phoneNumber, campaignId } = req.body;
+      
+      if (!phoneNumber || !campaignId) {
+        return res.status(400).json({ error: "Phone number and campaign are required" });
+      }
+      
+      const campaign = await storage.getCampaign(campaignId);
+      if (!campaign) {
+        return res.status(404).json({ error: "Campaign not found" });
+      }
+      
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const host = req.get("host");
+      const baseUrl = `${protocol}://${host}`;
+      const callbackUrl = `${baseUrl}/api/twilio/voice`;
+      
+      const callSid = await makeCall(phoneNumber, callbackUrl);
+      
+      if (!callSid) {
+        return res.status(500).json({ error: "Failed to initiate call" });
+      }
+
+      const callLog = await storage.createCallLog({
+        campaignId,
+        contactId: "",
+        phoneNumber,
+        status: "initiated",
+        callSid,
+        duration: null,
+        ivrPath: null,
+        outcome: null,
+        endedAt: null,
+      });
+
+      console.log(`[Quick Dial] Call initiated to ${phoneNumber} using campaign "${campaign.name}"`);
+      res.status(201).json(callLog);
+    } catch (error) {
+      console.error("[Quick Dial] Error:", error);
+      res.status(400).json({ error: "Failed to initiate quick dial" });
+    }
+  });
+
   app.post("/api/campaigns/:id/bulk-call", async (req, res) => {
     try {
       const campaignId = req.params.id;
