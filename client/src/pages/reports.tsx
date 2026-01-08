@@ -149,7 +149,7 @@ export default function Reports() {
   const outcomeData = [
     { name: "Successful", value: successfulCalls, color: "hsl(var(--chart-2))" },
     { name: "Declined", value: declinedCalls, color: "hsl(var(--destructive))" },
-    { name: "No Action", value: abandonedCalls, color: "hsl(var(--chart-4))" },
+    { name: "No Action - Disconnected", value: abandonedCalls, color: "hsl(var(--chart-4))" },
     { name: "No Answer", value: noAnswerCalls, color: "hsl(var(--muted))" },
   ];
 
