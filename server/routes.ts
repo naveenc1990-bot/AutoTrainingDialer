@@ -382,7 +382,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const now = new Date();
       const fortyEightHoursAgo = new Date(now.getTime() - 48 * 60 * 60 * 1000);
       
+      // Get permanent DNC list for checking
+      const dncListEntries = await storage.getDncList();
+      const dncPhoneNumbers = new Set(dncListEntries.map(d => d.phoneNumber));
+      
       const contactsToCall = campaignContacts.filter(c => {
+        // Check permanent DNC list first (persists even if contact was deleted and re-added)
+        const normalizedPhone = c.phoneNumber.startsWith('+') ? c.phoneNumber : '+1' + c.phoneNumber.replace(/[\s\-()]/g, '');
+        if (dncPhoneNumbers.has(normalizedPhone)) {
+          console.log(`[Bulk Call] Skipping ${c.phoneNumber} - on permanent DNC list`);
+          return false;
+        }
+        
         // Permanent DNC (Option 3) - never call
         if (c.doNotCall) return false;
         
@@ -599,6 +610,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
           ivrPath: "do-not-call",
           outcome: "do-not-call"
         });
+        
+        await storage.addToDnc(callLog.phoneNumber, "opted-out-training");
+        console.log(`[DNC] Added ${callLog.phoneNumber} to permanent DNC list`);
         
         const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
         if (contact) {
@@ -1304,6 +1318,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             endedAt: new Date()
           });
 
+          await storage.addToDnc(callLog.phoneNumber, "opted-out-device-recovery");
+          console.log(`[DNC] Added ${callLog.phoneNumber} to permanent DNC list`);
+
           if (callLog.contactId) {
             await storage.updateContact(callLog.contactId, {
               doNotCall: true
@@ -1690,6 +1707,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log("[Sales] Option 3 - Do not call selected");
         
         if (callLog) {
+          await storage.addToDnc(callLog.phoneNumber, "opted-out-sales");
+          console.log(`[DNC] Added ${callLog.phoneNumber} to permanent DNC list`);
+          
           const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;
           if (contact) {
             await storage.updateContact(contact.id, { doNotCall: true });

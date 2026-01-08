@@ -9,11 +9,14 @@ import {
   type InsertAppointment,
   type AvailabilitySlot,
   type InsertAvailabilitySlot,
+  type DncEntry,
+  type InsertDnc,
   campaigns,
   contacts,
   callLogs,
   appointments,
   availabilitySlots,
+  dncList,
 } from "@shared/schema";
 import { db } from "../db";
 import { eq, and, lt } from "drizzle-orm";
@@ -70,6 +73,11 @@ export interface IStorage {
   createAvailabilitySlot(slot: InsertAvailabilitySlot): Promise<AvailabilitySlot>;
   updateAvailabilitySlot(id: string, updates: Partial<AvailabilitySlot>): Promise<AvailabilitySlot | undefined>;
   deleteAvailabilitySlot(id: string): Promise<boolean>;
+
+  getDncList(): Promise<DncEntry[]>;
+  isPhoneOnDnc(phoneNumber: string): Promise<boolean>;
+  addToDnc(phoneNumber: string, reason?: string): Promise<DncEntry>;
+  removeFromDnc(phoneNumber: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -265,6 +273,32 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAvailabilitySlot(id: string): Promise<boolean> {
     const result = await db.delete(availabilitySlots).where(eq(availabilitySlots.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getDncList(): Promise<DncEntry[]> {
+    return await db.select().from(dncList).orderBy(dncList.addedAt);
+  }
+
+  async isPhoneOnDnc(phoneNumber: string): Promise<boolean> {
+    const normalized = normalizePhoneNumber(phoneNumber);
+    const result = await db.select().from(dncList).where(eq(dncList.phoneNumber, normalized));
+    return result.length > 0;
+  }
+
+  async addToDnc(phoneNumber: string, reason: string = "opted-out"): Promise<DncEntry> {
+    const normalized = normalizePhoneNumber(phoneNumber);
+    const existing = await db.select().from(dncList).where(eq(dncList.phoneNumber, normalized));
+    if (existing.length > 0) {
+      return existing[0];
+    }
+    const result = await db.insert(dncList).values({ phoneNumber: normalized, reason }).returning();
+    return result[0];
+  }
+
+  async removeFromDnc(phoneNumber: string): Promise<boolean> {
+    const normalized = normalizePhoneNumber(phoneNumber);
+    const result = await db.delete(dncList).where(eq(dncList.phoneNumber, normalized)).returning();
     return result.length > 0;
   }
 }

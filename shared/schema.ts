@@ -79,6 +79,13 @@ export const availabilitySlots = pgTable("availability_slots", {
   currentBookings: integer("current_bookings").notNull().default(0),
 });
 
+export const dncList = pgTable("dnc_list", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  phoneNumber: text("phone_number").notNull().unique(),
+  reason: text("reason").default("opted-out"),
+  addedAt: timestamp("added_at").notNull().defaultNow(),
+});
+
 export const insertCampaignSchema = createInsertSchema(campaigns).omit({
   id: true,
   createdAt: true,
@@ -103,6 +110,11 @@ export const insertAvailabilitySlotSchema = createInsertSchema(availabilitySlots
   id: true,
 });
 
+export const insertDncSchema = createInsertSchema(dncList).omit({
+  id: true,
+  addedAt: true,
+});
+
 export type Campaign = typeof campaigns.$inferSelect;
 export type InsertCampaign = z.infer<typeof insertCampaignSchema>;
 
@@ -117,3 +129,6 @@ export type InsertAppointment = z.infer<typeof insertAppointmentSchema>;
 
 export type AvailabilitySlot = typeof availabilitySlots.$inferSelect;
 export type InsertAvailabilitySlot = z.infer<typeof insertAvailabilitySlotSchema>;
+
+export type DncEntry = typeof dncList.$inferSelect;
+export type InsertDnc = z.infer<typeof insertDncSchema>;
