@@ -91,9 +91,17 @@ export async function sendSMS(to: string, message: string): Promise<boolean> {
   }
 }
 
+// IVR Voice Configuration - Change this to use a different voice
+// Options: Polly.Joanna (female), Polly.Kimberly (female), Polly.Matthew (male), Polly.Joey (male)
+// More voices at: https://www.twilio.com/docs/voice/twiml/say/text-speech
+export const IVR_VOICE = "Polly.Joanna";
+export const IVR_LANGUAGE = "en-US" as const;
+
 export function generateTwiML(message: string, gatherUrl?: string, collectPhoneNumber?: boolean): string {
   const VoiceResponse = twilio.twiml.VoiceResponse;
   const twiml = new VoiceResponse();
+
+  const voiceOptions: any = { voice: IVR_VOICE, language: IVR_LANGUAGE };
 
   if (gatherUrl) {
     const gatherOptions: any = {
@@ -113,9 +121,9 @@ export function generateTwiML(message: string, gatherUrl?: string, collectPhoneN
     }
 
     const gather = twiml.gather(gatherOptions);
-    gather.say(message);
+    gather.say(voiceOptions, message);
   } else {
-    twiml.say(message);
+    twiml.say(voiceOptions, message);
   }
 
   return twiml.toString();
@@ -125,8 +133,10 @@ export function generateVoicemailTwiML(message: string): string {
   const VoiceResponse = twilio.twiml.VoiceResponse;
   const twiml = new VoiceResponse();
   
+  const voiceOptions: any = { voice: IVR_VOICE, language: IVR_LANGUAGE };
+  
   twiml.pause({ length: 2 });
-  twiml.say(message);
+  twiml.say(voiceOptions, message);
   twiml.hangup();
 
   return twiml.toString();
