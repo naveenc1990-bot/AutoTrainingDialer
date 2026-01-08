@@ -109,7 +109,7 @@ export default function CallReport() {
   };
 
   const exportToCSV = () => {
-    const headers = ["Phone Number", "Timezone", "Campaign", "Option Chosen", "Outcome", "Callback Date", "Callback Status", "Status", "Date/Time"];
+    const headers = ["Phone Number", "Timezone", "Campaign", "Option Chosen", "Outcome", "Callback Date", "Callback Status", "Duration (sec)", "Status", "Date/Time"];
     const rows = filteredLogs.map(log => [
       log.phoneNumber,
       getContactTimezone(log.phoneNumber),
@@ -118,6 +118,7 @@ export default function CallReport() {
       log.outcome || "N/A",
       log.callbackScheduledFor ? new Date(log.callbackScheduledFor).toLocaleDateString() : "N/A",
       log.outcome === "callback-scheduled" ? (log.callbackCompleted ? "Called Back" : "Pending") : "N/A",
+      log.duration ? log.duration.toString() : "0",
       log.status,
       new Date(log.startedAt).toLocaleString(),
     ]);
@@ -271,6 +272,7 @@ export default function CallReport() {
                       <TableHead>Option Chosen</TableHead>
                       <TableHead>Callback Date</TableHead>
                       <TableHead>Callback Status</TableHead>
+                      <TableHead>Duration</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Date/Time</TableHead>
                     </TableRow>
@@ -311,6 +313,15 @@ export default function CallReport() {
                             ) : (
                               <Badge variant="outline">Scheduled</Badge>
                             )
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {log.duration ? (
+                            <span className="font-mono">
+                              {Math.floor(log.duration / 60)}:{(log.duration % 60).toString().padStart(2, '0')}
+                            </span>
                           ) : (
                             <span className="text-muted-foreground">-</span>
                           )}
