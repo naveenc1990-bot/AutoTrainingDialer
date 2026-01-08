@@ -31,6 +31,9 @@ export default function Campaigns() {
   const [selectedCampaign, setSelectedCampaign] = useState<Campaign | null>(null);
   const [campaignToViewContacts, setCampaignToViewContacts] = useState<string | null>(null);
   const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set());
+  const [timezoneDialogOpen, setTimezoneDialogOpen] = useState(false);
+  const [campaignForTimezoneFilter, setCampaignForTimezoneFilter] = useState<Campaign | null>(null);
+  const [selectedTimezones, setSelectedTimezones] = useState<string[]>(["EST", "CST", "MST", "PST"]);
   const { toast } = useToast();
 
   const { data: campaigns = [], isLoading } = useQuery<Campaign[]>({
@@ -111,12 +114,15 @@ export default function Campaigns() {
   });
 
   const bulkCallMutation = useMutation({
-    mutationFn: async (campaignId: string) => {
-      const res = await apiRequest("POST", `/api/campaigns/${campaignId}/bulk-call`, {});
+    mutationFn: async ({ campaignId, selectedTimezones }: { campaignId: string; selectedTimezones: string[] }) => {
+      const res = await apiRequest("POST", `/api/campaigns/${campaignId}/bulk-call`, { selectedTimezones });
       return await res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
+      setTimezoneDialogOpen(false);
+      setCampaignForTimezoneFilter(null);
+      setSelectedTimezones(["EST", "CST", "MST", "PST"]);
       toast({
         title: "Bulk calls initiated",
         description: `Started ${data.successCount} calls out of ${data.totalContacts} contacts.`,
@@ -329,9 +335,42 @@ export default function Campaigns() {
       });
       return;
     }
-    if (confirm(`Start calling all contacts in "${campaign.name}"? This will initiate calls to all uploaded phone numbers.`)) {
-      bulkCallMutation.mutate(campaign.id);
+    setCampaignForTimezoneFilter(campaign);
+    setTimezoneDialogOpen(true);
+  };
+
+  const handleConfirmBulkCall = () => {
+    if (!campaignForTimezoneFilter) return;
+    if (selectedTimezones.length === 0) {
+      toast({
+        title: "No timezones selected",
+        description: "Please select at least one timezone to dial.",
+        variant: "destructive",
+      });
+      return;
     }
+    bulkCallMutation.mutate({ 
+      campaignId: campaignForTimezoneFilter.id, 
+      selectedTimezones 
+    });
+  };
+
+  const toggleTimezone = (tz: string) => {
+    setSelectedTimezones(prev => 
+      prev.includes(tz) 
+        ? prev.filter(t => t !== tz)
+        : [...prev, tz]
+    );
+  };
+
+  const getTimezoneContactCounts = (campaignId: string) => {
+    const campaignContacts = contacts.filter(c => c.campaignId === campaignId);
+    return {
+      EST: campaignContacts.filter(c => (c.timezone || "EST") === "EST").length,
+      CST: campaignContacts.filter(c => c.timezone === "CST").length,
+      MST: campaignContacts.filter(c => c.timezone === "MST").length,
+      PST: campaignContacts.filter(c => c.timezone === "PST").length,
+    };
   };
 
   const handleCallIndividual = (campaign: Campaign) => {
@@ -956,6 +995,83 @@ export default function Campaigns() {
             </DialogContent>
           </Dialog>
         )}
+
+        <Dialog open={timezoneDialogOpen} onOpenChange={(open) => {
+          setTimezoneDialogOpen(open);
+          if (!open) {
+            setCampaignForTimezoneFilter(null);
+            setSelectedTimezones(["EST", "CST", "MST", "PST"]);
+          }
+        }}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Select Timezones to Dial</DialogTitle>
+              <DialogDescription>
+                Choose which timezone contacts to call in "{campaignForTimezoneFilter?.name}"
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              {campaignForTimezoneFilter && (() => {
+                const counts = getTimezoneContactCounts(campaignForTimezoneFilter.id);
+                const totalSelected = (selectedTimezones.includes("EST") ? counts.EST : 0) +
+                                       (selectedTimezones.includes("CST") ? counts.CST : 0) +
+                                       (selectedTimezones.includes("MST") ? counts.MST : 0) +
+                                       (selectedTimezones.includes("PST") ? counts.PST : 0);
+                return (
+                  <>
+                    <div className="space-y-3">
+                      {(["EST", "CST", "MST", "PST"] as const).map((tz) => (
+                        <div 
+                          key={tz}
+                          className="flex items-center justify-between rounded-md border p-3 hover-elevate cursor-pointer"
+                          onClick={() => toggleTimezone(tz)}
+                          data-testid={`timezone-${tz.toLowerCase()}`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Checkbox 
+                              checked={selectedTimezones.includes(tz)}
+                              onCheckedChange={() => toggleTimezone(tz)}
+                              data-testid={`checkbox-${tz.toLowerCase()}`}
+                            />
+                            <span className="font-medium">{tz}</span>
+                          </div>
+                          <Badge variant="secondary">
+                            {counts[tz]} contacts
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between border-t pt-4">
+                      <div className="text-sm text-muted-foreground">
+                        {totalSelected} contacts will be called
+                      </div>
+                      <div className="flex gap-2">
+                        <Button 
+                          variant="outline" 
+                          onClick={() => {
+                            setTimezoneDialogOpen(false);
+                            setCampaignForTimezoneFilter(null);
+                            setSelectedTimezones(["EST", "CST", "MST", "PST"]);
+                          }}
+                          data-testid="button-cancel-timezone"
+                        >
+                          Cancel
+                        </Button>
+                        <Button 
+                          onClick={handleConfirmBulkCall}
+                          disabled={bulkCallMutation.isPending || selectedTimezones.length === 0}
+                          data-testid="button-start-calling"
+                        >
+                          {bulkCallMutation.isPending ? "Starting..." : "Start Calling"}
+                        </Button>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
