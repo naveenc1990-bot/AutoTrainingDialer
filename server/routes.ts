@@ -631,7 +631,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (callLog) {
         await storage.updateCallLog(callLog.id, { 
           ivrPath: "callback-requested",
-          outcome: "callback-scheduled"
+          outcome: "callback-scheduled",
+          callbackScheduledFor: callbackDate,
+          callbackCompleted: false
         });
         
         const contact = callLog.contactId ? await storage.getContact(callLog.contactId) : undefined;

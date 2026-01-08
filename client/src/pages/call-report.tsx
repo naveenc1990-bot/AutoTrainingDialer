@@ -109,15 +109,16 @@ export default function CallReport() {
   };
 
   const exportToCSV = () => {
-    const headers = ["Phone Number", "Timezone", "Campaign", "Option Chosen", "Outcome", "Status", "AMD", "Date/Time"];
+    const headers = ["Phone Number", "Timezone", "Campaign", "Option Chosen", "Outcome", "Callback Date", "Callback Status", "Status", "Date/Time"];
     const rows = filteredLogs.map(log => [
       log.phoneNumber,
       getContactTimezone(log.phoneNumber),
       getCampaignName(log.campaignId),
       getOutcomeLabel(log.outcome),
       log.outcome || "N/A",
+      log.callbackScheduledFor ? new Date(log.callbackScheduledFor).toLocaleDateString() : "N/A",
+      log.outcome === "callback-scheduled" ? (log.callbackCompleted ? "Called Back" : "Pending") : "N/A",
       log.status,
-      log.answeringMachineDetection || "N/A",
       new Date(log.startedAt).toLocaleString(),
     ]);
 
@@ -268,6 +269,8 @@ export default function CallReport() {
                       <TableHead>Timezone</TableHead>
                       <TableHead>Campaign</TableHead>
                       <TableHead>Option Chosen</TableHead>
+                      <TableHead>Callback Date</TableHead>
+                      <TableHead>Callback Status</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead>Date/Time</TableHead>
                     </TableRow>
@@ -289,6 +292,28 @@ export default function CallReport() {
                               {getOutcomeLabel(log.outcome)}
                             </span>
                           </div>
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {log.outcome === "callback-scheduled" && log.callbackScheduledFor ? (
+                            <span className="font-medium">
+                              {new Date(log.callbackScheduledFor).toLocaleDateString()}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          {log.outcome === "callback-scheduled" ? (
+                            log.callbackCompleted ? (
+                              <Badge className="bg-green-500 text-white">Called Back</Badge>
+                            ) : new Date(log.callbackScheduledFor || "") <= new Date() ? (
+                              <Badge variant="destructive">Pending</Badge>
+                            ) : (
+                              <Badge variant="outline">Scheduled</Badge>
+                            )
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
                         </TableCell>
                         <TableCell>
                           <Badge

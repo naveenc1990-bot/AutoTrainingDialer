@@ -49,6 +49,9 @@ export const callLogs = pgTable("call_logs", {
   emailSent: boolean("email_sent").notNull().default(false),
   emailDeliveryStatus: text("email_delivery_status"),
   emailSentAt: timestamp("email_sent_at"),
+  callbackScheduledFor: timestamp("callback_scheduled_for"),
+  callbackCompleted: boolean("callback_completed").default(false),
+  callbackCallLogId: varchar("callback_call_log_id"),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   endedAt: timestamp("ended_at"),
 });
