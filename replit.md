@@ -46,3 +46,52 @@ This allows you to dial contacts in specific timezones (e.g., only EST and CST d
 -   **cmdk:** Integrated for command palette functionality.
 -   **Lucide React:** Supplies a consistent icon set for the user interface.
 -   **Microsoft Outlook (Pending):** Planned integration for corporate email delivery and real-time calendar synchronization.
+
+## Event Scheduler Integration
+
+The dialer integrates with an external Event Scheduler (https://event-scheduler-1--naveenc1990.replit.app) to track training bookings and send automated reminder calls.
+
+### How It Works
+
+1. **Booking Webhook**: When a customer books training via the scheduler, it sends a notification to `/api/training-bookings/webhook`
+2. **Booking Tracking**: The dialer stores booking info and links it to contacts by phone number
+3. **Automated Reminders**: 
+   - 24-hour reminder call before training
+   - 1-hour reminder call before training
+   - Reminder IVR: "Press 1 to confirm, Press 2 to reschedule"
+4. **Reschedule Flow**: If customer presses 2, they receive an SMS with the scheduler link
+
+### Webhook Security
+
+The webhook requires HMAC signature validation. Set the `SCHEDULER_WEBHOOK_SECRET` environment variable with a shared secret between the dialer and scheduler.
+
+The scheduler must include the signature in the `X-Webhook-Signature` header:
+```javascript
+const signature = crypto.createHmac("sha256", SECRET).update(JSON.stringify(payload)).digest("hex");
+```
+
+### Webhook Payload Format
+
+```json
+{
+  "eventType": "booking.created",
+  "bookingId": "unique-booking-id",
+  "customer": {
+    "name": "John Doe",
+    "email": "john@company.com",
+    "phone": "+15551234567",
+    "company": "Acme Inc"
+  },
+  "sessionType": "1-to-1",
+  "startAt": "2026-01-15T10:00:00Z",
+  "endAt": "2026-01-15T11:00:00Z",
+  "timezone": "EST"
+}
+```
+
+### Reminder Scheduler
+
+Reminders run automatically:
+- Every 10 minutes, the system checks for bookings starting in ~24 hours or ~1 hour
+- Calls are made with idempotency (reminders are not resent if already sent)
+- Manual trigger available via POST `/api/training-bookings/process-reminders`

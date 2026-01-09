@@ -1971,14 +1971,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       console.log("[Training Webhook] Received booking notification");
       
-      // Validate webhook signature (optional - can be enabled when secret is configured)
+      // Security: Validate HMAC signature from scheduler
       const signature = req.headers["x-webhook-signature"] as string;
-      if (SCHEDULER_WEBHOOK_SECRET !== "default-webhook-secret-change-me" && signature) {
-        const payload = JSON.stringify(req.body);
-        if (!validateWebhookSignature(payload, signature)) {
-          console.log("[Training Webhook] Invalid signature");
-          return res.status(401).json({ error: "Invalid signature" });
-        }
+      const payload = JSON.stringify(req.body);
+      
+      if (!signature) {
+        console.log("[Training Webhook] Missing signature header");
+        return res.status(401).json({ error: "Unauthorized - missing signature" });
+      }
+      
+      if (!validateWebhookSignature(payload, signature)) {
+        console.log("[Training Webhook] Invalid signature");
+        return res.status(401).json({ error: "Unauthorized - invalid signature" });
       }
 
       // Parse and validate the request body
