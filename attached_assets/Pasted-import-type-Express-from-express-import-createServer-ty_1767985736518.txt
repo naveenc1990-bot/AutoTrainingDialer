@@ -1,0 +1,1360 @@
+import type { Express} from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { insertTimeSlotSchema, insertBookingSchema, insertTrainerSettingsSchema, insertTrainerSchema } from "@shared/schema";
+import { z } from "zod";
+import passport from "passport";
+import { requireAuth, requireAdmin } from "./auth";
+import { generateSlotsForTrainer } from "./slotGenerator";
+import { hashPassword } from "./passwordUtils";
+import { calendarService } from "./calendarService";
+import crypto from "crypto";
+
+const DEFAULT_TRAINER_ID = "default-trainer";
+const DIALER_WEBHOOK_URL = "https://ivr-dialer-training-scheduler-naveenc1990.replit.app/api/training-bookings/webhook";
+const SCHEDULER_WEBHOOK_SECRET = process.env.SCHEDULER_WEBHOOK_SECRET || "";
+
+interface BookingWithSlotDetails {
+  id: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone?: string;
+  customerCompany?: string | null;
+  sessionType: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+}
+
+async function notifyDialer(booking: BookingWithSlotDetails) {
+  const payload = {
+    eventType: "booking.created",
+    bookingId: booking.id,
+    customer: {
+      name: booking.customerName,
+      email: booking.customerEmail,
+      phone: booking.customerPhone || "",
+      company: booking.customerCompany || "",
+    },
+    sessionType: booking.sessionType || "1-to-1",
+    startAt: `${booking.date}T${booking.startTime}:00`,
+    timezone: "PST",
+  };
+  
+  const signature = crypto
+    .createHmac("sha256", SCHEDULER_WEBHOOK_SECRET)
+    .update(JSON.stringify(payload))
+    .digest("hex");
+  
+  try {
+    await fetch(DIALER_WEBHOOK_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Webhook-Signature": signature,
+      },
+      body: JSON.stringify(payload),
+    });
+    console.log("[WEBHOOK] Dialer notified of new booking:", booking.id);
+  } catch (error) {
+    console.error("[WEBHOOK] Failed to notify dialer:", error);
+  }
+}
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  // Helper function to sanitize trainer data (remove password)
+  const sanitizeTrainer = (trainer: any) => {
+    const { password, ...safe } = trainer;
+    return safe;
+  };
+
+  // Authentication API
+  app.post("/api/auth/login", passport.authenticate("local"), (req, res) => {
+    res.json({ user: sanitizeTrainer(req.user) });
+  });
+
+  app.post("/api/auth/logout", (req, res) => {
+    req.logout((err) => {
+      if (err) {
+        res.status(500).json({ error: "Logout failed" });
+        return;
+      }
+      res.json({ success: true });
+    });
+  });
+
+  app.get("/api/auth/me", (req, res) => {
+    if (req.isAuthenticated()) {
+      res.json({ user: sanitizeTrainer(req.user) });
+    } else {
+      res.status(401).json({ error: "Not authenticated" });
+    }
+  });
+
+  // Time Slots API
+  app.get("/api/slots", async (_req, res) => {
+    try {
+      const slots = await storage.getTimeSlots();
+      res.json(slots);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch time slots" });
+    }
+  });
+
+  app.post("/api/slots", requireAuth, async (req: any, res) => {
+    try {
+      const validatedData = insertTimeSlotSchema.parse(req.body);
+      const currentUser = req.user;
+      
+      // Ensure trainerId is provided
+      if (!validatedData.trainerId) {
+        res.status(400).json({ error: "trainerId is required" });
+        return;
+      }
+      
+      // Only allow creating slots for other trainers if user is admin
+      if (currentUser.role !== "admin" && currentUser.id !== validatedData.trainerId) {
+        res.status(403).json({ error: "You can only manage your own availability" });
+        return;
+      }
+      
+      const slot = await storage.createTimeSlot(validatedData);
+      res.json(slot);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to create time slot" });
+      }
+    }
+  });
+
+  app.delete("/api/slots/:id", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteTimeSlot(id);
+      if (success) {
+        res.json({ success: true });
+      } else {
+        res.status(404).json({ error: "Time slot not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete time slot" });
+    }
+  });
+
+  // Delete all slots for a trainer
+  app.delete("/api/slots/trainer/:trainerId", requireAuth, async (req: any, res) => {
+    try {
+      const { trainerId } = req.params;
+      const currentUser = req.user;
+      
+      // Only allow deleting slots for other trainers if user is admin
+      if (currentUser.role !== "admin" && currentUser.id !== trainerId) {
+        res.status(403).json({ error: "You can only manage your own availability" });
+        return;
+      }
+      
+      const count = await storage.deleteAllSlotsForTrainer(trainerId);
+      res.json({ success: true, count });
+    } catch (error) {
+      console.error("Failed to delete slots:", error);
+      res.status(500).json({ error: "Failed to delete time slots" });
+    }
+  });
+
+  // Generate unified slots for a trainer
+  app.post("/api/slots/generate/:trainerId", requireAuth, async (req: any, res) => {
+    try {
+      const { trainerId } = req.params;
+      const { daysAhead = 30 } = req.body;
+
+      // Get trainer settings
+      const settings = await storage.getTrainerSettings(trainerId);
+      if (!settings) {
+        res.status(404).json({ error: "Trainer settings not found" });
+        return;
+      }
+
+      // Get existing slots to avoid duplicates
+      const existingSlots = await storage.getTimeSlots(trainerId);
+      
+      // Generate new unified slots
+      const newSlots = generateSlotsForTrainer({
+        trainerId,
+        settings,
+        daysAhead,
+      });
+
+      // Filter out duplicates (check if slot with same date and time already exists)
+      const uniqueSlots = newSlots.filter(newSlot => {
+        return !existingSlots.some(existing => 
+          existing.date === newSlot.date && 
+          existing.startTime === newSlot.startTime &&
+          existing.endTime === newSlot.endTime
+        );
+      });
+
+      // Save all unique slots to database
+      const createdSlots = await Promise.all(
+        uniqueSlots.map(slot => storage.createTimeSlot(slot))
+      );
+
+      res.json({ 
+        count: createdSlots.length,
+        slots: createdSlots,
+        duplicatesSkipped: newSlots.length - uniqueSlots.length
+      });
+    } catch (error) {
+      console.error("Failed to generate slots:", error);
+      res.status(500).json({ error: "Failed to generate time slots" });
+    }
+  });
+
+  // Bookings API
+  app.get("/api/bookings", async (_req, res) => {
+    try {
+      const bookings = await storage.getBookings();
+      res.json(bookings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch bookings" });
+    }
+  });
+
+  // Direct booking endpoint - requires authentication (staff only)
+  // Customers should use /api/bookings/round-robin which auto-assigns trainers
+  app.post("/api/bookings", requireAuth, async (req: any, res) => {
+    try {
+      const validatedData = insertBookingSchema.parse(req.body);
+      
+      console.log(`[BOOKING] Received booking request for slot ${validatedData.slotId}`);
+      
+      // Check slot availability
+      const slot = await storage.getTimeSlot(validatedData.slotId);
+      if (!slot) {
+        console.log(`[BOOKING] Slot ${validatedData.slotId} not found - may have been split already`);
+        res.status(404).json({ error: "Time slot not found or already booked. Please refresh and select an available slot." });
+        return;
+      }
+      
+      // Validate that the slot belongs to an active trainer
+      if (slot.trainerId) {
+        const trainer = await storage.getTrainer(slot.trainerId);
+        if (!trainer || !trainer.isActive) {
+          console.log(`[BOOKING] Slot ${slot.id} belongs to inactive or missing trainer ${slot.trainerId}`);
+          res.status(400).json({ error: "This slot is no longer available" });
+          return;
+        }
+        
+        // Check if the day is blocked for this trainer
+        const blockedDays = await storage.getBlockedDays(slot.trainerId);
+        if (blockedDays.some(bd => bd.date === slot.date)) {
+          console.log(`[BOOKING] Day ${slot.date} is blocked for trainer ${slot.trainerId}`);
+          res.status(400).json({ error: "This date is not available for booking" });
+          return;
+        }
+      }
+      
+      // Check if slot is manually blocked
+      if (slot.isBlocked) {
+        console.log(`[BOOKING] Slot ${slot.id} is manually blocked`);
+        res.status(400).json({ error: "This slot is not available for booking" });
+        return;
+      }
+      
+      console.log(`[BOOKING] Found slot: ${slot.startTime}-${slot.endTime} on ${slot.date}`);
+
+      const existingBookings = await storage.getBookingsBySlotId(validatedData.slotId);
+      
+      // Module-based training topics (30 minutes)
+      const MODULE_BASED_TOPICS = [
+        "Azuga UI - Account setup",
+        "Azuga UI - Maintenance",
+        "Azuga UI - Live maps",
+        "Azuga UI - Reports",
+        "Azuga UI - Rewards",
+        "Azuga UI - Geofences",
+        "Azuga UI - Alerts",
+      ];
+      
+      // Check if this is a Module-based training (30-min) booking on a 60-min slot
+      const isModuleBasedTraining = validatedData.trainingTopic && MODULE_BASED_TOPICS.includes(validatedData.trainingTopic);
+      const [startHour, startMin] = slot.startTime.split(':').map(Number);
+      const [endHour, endMin] = slot.endTime.split(':').map(Number);
+      const slotDuration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
+      const needsSlotSplit = isModuleBasedTraining && slotDuration === 60;
+
+      let actualSlotId = validatedData.slotId;
+
+      // If Module-based training on 60-min slot, use atomic split+book
+      if (needsSlotSplit && existingBookings.length === 0) {
+        console.log(`[SPLIT] Attempting atomic split+book for slot ${slot.id} (${slot.startTime}-${slot.endTime})`);
+        
+        // Calculate mid-point time
+        const totalMinutes = startMin + 30;
+        const midHour = totalMinutes >= 60 ? startHour + 1 : startHour;
+        const midMin = totalMinutes >= 60 ? totalMinutes - 60 : totalMinutes;
+        const midTime = `${String(midHour).padStart(2, '0')}:${String(midMin).padStart(2, '0')}`;
+        
+        // Use atomic split+book transaction
+        const result = await storage.splitSlotAndBook(
+          slot.id,
+          {
+            trainerId: slot.trainerId,
+            date: slot.date,
+            startTime: slot.startTime,
+            endTime: midTime,
+            maxCapacity: 1,
+          },
+          {
+            trainerId: slot.trainerId,
+            date: slot.date,
+            startTime: midTime,
+            endTime: slot.endTime,
+            maxCapacity: 1,
+          },
+          validatedData
+        );
+        
+        if (!result) {
+          // Slot was already split or booked by another request
+          console.log(`[SPLIT] Atomic split+book failed - slot ${slot.id} already split/booked`);
+          res.status(409).json({ error: "This slot is no longer available. Please refresh and select another slot." });
+          return;
+        }
+        
+        console.log(`[SPLIT] Atomic split+book succeeded - booking ${result.booking.id} created`);
+        
+        // Notify dialer of new booking (split case)
+        notifyDialer({
+          id: result.booking.id,
+          customerName: result.booking.customerName,
+          customerEmail: result.booking.customerEmail,
+          customerPhone: validatedData.customerPhone,
+          customerCompany: result.booking.customerCompany,
+          sessionType: result.booking.sessionType,
+          date: result.firstSlot.date,
+          startTime: result.firstSlot.startTime,
+          endTime: result.firstSlot.endTime,
+        });
+        
+        res.json(result.booking);
+        return;
+      }
+
+      // Regular booking flow (no split needed)
+      // 1-to-1 booking: reject if ANY booking exists (it takes the entire slot)
+      if (validatedData.sessionType === "one-to-one" && existingBookings.length > 0) {
+        res.status(400).json({ error: "This slot is already booked" });
+        return;
+      }
+
+      // Group booking: reject if slot is at max capacity OR if there's a 1-to-1 booking
+      if (validatedData.sessionType === "group") {
+        // Check if there's a 1-to-1 booking (which takes the entire slot)
+        const hasOneToOne = existingBookings.some(b => b.sessionType === "one-to-one");
+        if (hasOneToOne) {
+          res.status(400).json({ error: "This slot is booked for a 1-to-1 session" });
+          return;
+        }
+
+        // Check if at capacity
+        if (existingBookings.length >= slot.maxCapacity) {
+          res.status(400).json({ error: "This slot is full" });
+          return;
+        }
+      }
+
+      // Create booking (no split needed)
+      const booking = await storage.createBooking(validatedData);
+      
+      // Notify dialer of new booking
+      notifyDialer({
+        id: booking.id,
+        customerName: booking.customerName,
+        customerEmail: booking.customerEmail,
+        customerPhone: validatedData.customerPhone,
+        customerCompany: booking.customerCompany,
+        sessionType: booking.sessionType,
+        date: slot.date,
+        startTime: slot.startTime,
+        endTime: slot.endTime,
+      });
+      
+      res.json(booking);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.errors });
+      } else {
+        console.error("Booking creation error:", error);
+        res.status(500).json({ error: "Failed to create booking" });
+      }
+    }
+  });
+
+  app.delete("/api/bookings/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.cancelBooking(id);
+      if (success) {
+        res.json({ success: true });
+      } else {
+        res.status(404).json({ error: "Booking not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to cancel booking" });
+    }
+  });
+
+  // Round-robin booking - automatically selects an available trainer
+  app.post("/api/bookings/round-robin", async (req, res) => {
+    try {
+      const { date, startTime, endTime, customerName, customerEmail, customerPhone, customerCompany, sessionType, trainingTopic } = req.body;
+      
+      console.log(`[ROUND-ROBIN] Booking request for ${date} ${startTime}-${endTime}, topic: ${trainingTopic}`);
+      
+      // Get all active trainers
+      const trainers = await storage.getTrainers();
+      const activeTrainers = trainers.filter(t => t.isActive && t.role === "trainer");
+      
+      if (activeTrainers.length === 0) {
+        res.status(400).json({ error: "No trainers available" });
+        return;
+      }
+
+      // Module-based training topics that require 30-min slots
+      const MODULE_BASED_TOPICS = [
+        "Azuga UI - Account setup",
+        "Azuga UI - Maintenance",
+        "Azuga UI - Live maps",
+        "Azuga UI - Reports",
+        "Azuga UI - Rewards",
+        "Azuga UI - Geofences",
+        "Azuga UI - Alerts",
+      ];
+      
+      // Check if this is a 30-min module booking
+      const isModuleBooking = sessionType === "one-to-one" && trainingTopic && MODULE_BASED_TOPICS.includes(trainingTopic);
+      const [startHour, startMin] = startTime.split(':').map(Number);
+      const [endHour, endMin] = endTime.split(':').map(Number);
+      const requestedDuration = (endHour * 60 + endMin) - (startHour * 60 + startMin);
+      const needs30MinSlot = isModuleBooking && requestedDuration === 30;
+
+      // Find available slots for this date/time across all trainers
+      type AvailableSlot = { trainerId: string; slotId: string; bookedCount: number; slot: any; needsSplit: boolean };
+      const availableSlots: AvailableSlot[] = [];
+      
+      for (const trainer of activeTrainers) {
+        const slots = await storage.getTimeSlots(trainer.id);
+        const blockedDays = await storage.getBlockedDays(trainer.id);
+        const dayBlocked = blockedDays.some(bd => bd.date === date);
+        
+        for (const slot of slots) {
+          if (slot.date !== date) continue;
+          if (slot.isBlocked || dayBlocked) continue;
+          
+          const bookings = await storage.getBookingsBySlotId(slot.id);
+          const hasOneToOne = bookings.some(b => b.sessionType === "one-to-one");
+          
+          // Check for exact match first
+          if (slot.startTime === startTime && slot.endTime === endTime) {
+            if (sessionType === "one-to-one" && bookings.length === 0) {
+              availableSlots.push({ trainerId: trainer.id, slotId: slot.id, bookedCount: bookings.length, slot, needsSplit: false });
+            } else if (sessionType === "group" && !hasOneToOne && bookings.length < slot.maxCapacity) {
+              availableSlots.push({ trainerId: trainer.id, slotId: slot.id, bookedCount: bookings.length, slot, needsSplit: false });
+            }
+          }
+          // If module booking and no exact match, check for 60-min slot that can be split
+          else if (needs30MinSlot && bookings.length === 0) {
+            const [slotStartHour, slotStartMin] = slot.startTime.split(':').map(Number);
+            const [slotEndHour, slotEndMin] = slot.endTime.split(':').map(Number);
+            const slotDuration = (slotEndHour * 60 + slotEndMin) - (slotStartHour * 60 + slotStartMin);
+            
+            if (slotDuration === 60) {
+              // Calculate mid-point of the 60-min slot
+              const midMinutes = slotStartHour * 60 + slotStartMin + 30;
+              const midHour = Math.floor(midMinutes / 60);
+              const midMin = midMinutes % 60;
+              const midTime = `${String(midHour).padStart(2, '0')}:${String(midMin).padStart(2, '0')}`;
+              
+              // Check if requested time fits in first or second half
+              const isFirstHalf = slot.startTime === startTime && midTime === endTime;
+              const isSecondHalf = midTime === startTime && slot.endTime === endTime;
+              
+              if (isFirstHalf || isSecondHalf) {
+                console.log(`[ROUND-ROBIN] Found 60-min slot ${slot.id} that can be split for 30-min booking`);
+                availableSlots.push({ trainerId: trainer.id, slotId: slot.id, bookedCount: bookings.length, slot, needsSplit: true });
+              }
+            }
+          }
+        }
+      }
+
+      if (availableSlots.length === 0) {
+        res.status(400).json({ error: "No trainers available for this time slot" });
+        return;
+      }
+
+      // Round-robin selection: pick the trainer with fewest bookings for this slot
+      availableSlots.sort((a, b) => a.bookedCount - b.bookedCount);
+      const selected = availableSlots[0];
+      
+      console.log(`[ROUND-ROBIN] Selected trainer ${selected.trainerId} with slot ${selected.slotId}, needsSplit: ${selected.needsSplit}`);
+
+      // Handle slot splitting for 30-min module bookings
+      if (selected.needsSplit) {
+        const slot = selected.slot;
+        const [slotStartHour, slotStartMin] = slot.startTime.split(':').map(Number);
+        const midMinutes = slotStartHour * 60 + slotStartMin + 30;
+        const midHour = Math.floor(midMinutes / 60);
+        const midMin = midMinutes % 60;
+        const midTime = `${String(midHour).padStart(2, '0')}:${String(midMin).padStart(2, '0')}`;
+        
+        const bookingData = {
+          slotId: selected.slotId,
+          customerName,
+          customerEmail,
+          customerPhone,
+          customerCompany: customerCompany || undefined,
+          sessionType,
+          trainingTopic: trainingTopic || undefined,
+        };
+        const validatedData = insertBookingSchema.parse(bookingData);
+        
+        // Determine which half the booking is for
+        const isFirstHalf = slot.startTime === startTime;
+        
+        const result = await storage.splitSlotAndBook(
+          slot.id,
+          {
+            trainerId: slot.trainerId,
+            date: slot.date,
+            startTime: slot.startTime,
+            endTime: midTime,
+            maxCapacity: 1,
+          },
+          {
+            trainerId: slot.trainerId,
+            date: slot.date,
+            startTime: midTime,
+            endTime: slot.endTime,
+            maxCapacity: 1,
+          },
+          validatedData,
+          isFirstHalf ? 'first' : 'second'
+        );
+        
+        if (!result) {
+          res.status(409).json({ error: "This slot is no longer available. Please refresh and select another slot." });
+          return;
+        }
+        
+        console.log(`[ROUND-ROBIN] Split+book succeeded - booking ${result.booking.id} created`);
+        
+        // Notify dialer with actual booked slot times
+        const bookedSlot = isFirstHalf ? result.firstSlot : result.secondSlot;
+        notifyDialer({
+          id: result.booking.id,
+          customerName: result.booking.customerName,
+          customerEmail: result.booking.customerEmail,
+          customerPhone: customerPhone,
+          customerCompany: result.booking.customerCompany,
+          sessionType: result.booking.sessionType,
+          date: bookedSlot.date,
+          startTime: bookedSlot.startTime,
+          endTime: bookedSlot.endTime,
+        });
+        
+        res.json(result.booking);
+        return;
+      }
+
+      // Regular booking (no split needed)
+      const bookingData = {
+        slotId: selected.slotId,
+        customerName,
+        customerEmail,
+        customerPhone,
+        customerCompany: customerCompany || undefined,
+        sessionType,
+        trainingTopic: trainingTopic || undefined,
+      };
+
+      const validatedData = insertBookingSchema.parse(bookingData);
+      const booking = await storage.createBooking(validatedData);
+      
+      // Notify dialer of new booking
+      notifyDialer({
+        id: booking.id,
+        customerName: booking.customerName,
+        customerEmail: booking.customerEmail,
+        customerPhone: customerPhone,
+        customerCompany: booking.customerCompany,
+        sessionType: booking.sessionType,
+        date: date,
+        startTime: startTime,
+        endTime: endTime,
+      });
+      
+      res.json(booking);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.errors });
+      } else {
+        console.error("Round-robin booking error:", error);
+        res.status(500).json({ error: "Failed to create booking" });
+      }
+    }
+  });
+
+  // Get slots with availability info (unified slots for both 1-to-1 and group)
+  app.get("/api/slots/availability", async (_req, res) => {
+    try {
+      // Only show slots for the default trainer (not all trainers)
+      const slots = await storage.getTimeSlots("default-trainer");
+      
+      // Get calendar events to check for conflicts
+      const now = new Date();
+      const futureDate = new Date();
+      futureDate.setMonth(futureDate.getMonth() + 3); // Look 3 months ahead
+      
+      const calendarEvents = await calendarService.getCalendarEvents(
+        DEFAULT_TRAINER_ID,
+        now,
+        futureDate
+      );
+      
+      const slotsWithAvailability = await Promise.all(
+        slots.map(async (slot) => {
+          const bookings = await storage.getBookingsBySlotId(slot.id);
+          const bookedCount = bookings.length;
+          
+          // Check if there's a 1-to-1 booking (which takes the entire slot)
+          const hasOneToOne = bookings.some(b => b.sessionType === "one-to-one");
+          
+          // Check if slot conflicts with calendar events
+          const calendarBlocked = calendarService.isSlotConflicting(
+            slot.date,
+            slot.startTime,
+            slot.endTime,
+            calendarEvents
+          );
+          
+          // Check if slot is manually blocked
+          const manuallyBlocked = slot.isBlocked === true;
+          
+          // Check if entire day is blocked
+          const blockedDays = await storage.getBlockedDays(DEFAULT_TRAINER_ID);
+          const dayBlocked = blockedDays.some(bd => bd.date === slot.date);
+          
+          // Combined block status
+          const isBlocked = calendarBlocked || manuallyBlocked || dayBlocked;
+          
+          // Calculate availability for each booking type
+          // If calendar shows trainer is busy, slot is not available
+          const availableForOneToOne = !isBlocked && bookedCount === 0; // 1-to-1 needs completely empty slot
+          const availableForGroup = !isBlocked && !hasOneToOne && bookedCount < slot.maxCapacity; // Group needs no 1-to-1 and space
+          
+          // General availability (for backward compatibility)
+          const available = availableForOneToOne || availableForGroup;
+          const remainingSpots = hasOneToOne ? 0 : slot.maxCapacity - bookedCount;
+
+          return {
+            ...slot,
+            bookedCount,
+            available,
+            availableForOneToOne,
+            availableForGroup,
+            remainingSpots,
+            calendarBlocked,
+            manuallyBlocked,
+            dayBlocked,
+          };
+        })
+      );
+      res.json(slotsWithAvailability);
+    } catch (error) {
+      console.error("Failed to fetch slot availability:", error);
+      res.status(500).json({ error: "Failed to fetch slot availability" });
+    }
+  });
+
+  // Get slots for a specific trainer (admin use)
+  app.get("/api/slots/trainer/:trainerId", requireAuth, async (req, res) => {
+    try {
+      const { trainerId } = req.params;
+      const slots = await storage.getTimeSlots(trainerId);
+      
+      const slotsWithAvailability = await Promise.all(
+        slots.map(async (slot) => {
+          const bookings = await storage.getBookingsBySlotId(slot.id);
+          return {
+            ...slot,
+            bookedCount: bookings.length,
+          };
+        })
+      );
+      
+      res.json(slotsWithAvailability);
+    } catch (error) {
+      console.error("Failed to fetch trainer slots:", error);
+      res.status(500).json({ error: "Failed to fetch trainer slots" });
+    }
+  });
+
+  // Get trainer settings by trainer ID (admin use)
+  app.get("/api/trainer-settings/:trainerId", requireAuth, async (req, res) => {
+    try {
+      const { trainerId } = req.params;
+      const settings = await storage.getTrainerSettings(trainerId);
+      if (settings) {
+        res.json(settings);
+      } else {
+        res.status(404).json({ error: "Settings not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch trainer settings" });
+    }
+  });
+
+  // Combined availability for customers (round-robin across all trainers)
+  app.get("/api/slots/combined-availability", async (_req, res) => {
+    try {
+      // Get all active trainers (excluding admin role)
+      const trainers = await storage.getTrainers();
+      const activeTrainers = trainers.filter(t => t.isActive && t.role === "trainer");
+      
+      if (activeTrainers.length === 0) {
+        console.warn("[COMBINED-AVAILABILITY] No active trainers found. Customer booking will show no available slots.");
+        res.json([]);
+        return;
+      }
+      
+      console.log(`[COMBINED-AVAILABILITY] Aggregating slots for ${activeTrainers.length} active trainers`);
+
+      // Get slots for all active trainers
+      const allSlots = await Promise.all(
+        activeTrainers.map(async (trainer) => {
+          const slots = await storage.getTimeSlots(trainer.id);
+          const blockedDays = await storage.getBlockedDays(trainer.id);
+          
+          return Promise.all(slots.map(async (slot) => {
+            const bookings = await storage.getBookingsBySlotId(slot.id);
+            const bookedCount = bookings.length;
+            const hasOneToOne = bookings.some(b => b.sessionType === "one-to-one");
+            const dayBlocked = blockedDays.some(bd => bd.date === slot.date);
+            const isBlocked = slot.isBlocked || dayBlocked;
+            
+            const availableForOneToOne = !isBlocked && bookedCount === 0;
+            const availableForGroup = !isBlocked && !hasOneToOne && bookedCount < slot.maxCapacity;
+            
+            return {
+              ...slot,
+              trainerId: trainer.id,
+              bookedCount,
+              availableForOneToOne,
+              availableForGroup,
+              available: availableForOneToOne || availableForGroup,
+              remainingSpots: hasOneToOne ? 0 : slot.maxCapacity - bookedCount,
+            };
+          }));
+        })
+      );
+
+      // Flatten and group by date+time to create combined view
+      const flatSlots = allSlots.flat();
+      const slotMap = new Map<string, any>();
+      
+      flatSlots.forEach(slot => {
+        const key = `${slot.date}-${slot.startTime}-${slot.endTime}`;
+        
+        if (!slotMap.has(key)) {
+          // Create a new combined slot entry
+          slotMap.set(key, {
+            id: `combined-${key}`, // Combined ID for the frontend
+            date: slot.date,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            maxCapacity: slot.maxCapacity,
+            availableTrainers: [],
+            availableForOneToOne: false,
+            availableForGroup: false,
+            available: false,
+            bookedCount: 0,
+            remainingSpots: 0,
+          });
+        }
+        
+        const combined = slotMap.get(key)!;
+        
+        // Add trainer if they have availability
+        if (slot.available) {
+          combined.availableTrainers.push({
+            trainerId: slot.trainerId,
+            slotId: slot.id,
+            availableForOneToOne: slot.availableForOneToOne,
+            availableForGroup: slot.availableForGroup,
+          });
+        }
+        
+        // Update combined availability (available if ANY trainer is available)
+        combined.availableForOneToOne = combined.availableForOneToOne || slot.availableForOneToOne;
+        combined.availableForGroup = combined.availableForGroup || slot.availableForGroup;
+        combined.available = combined.availableForOneToOne || combined.availableForGroup;
+        
+        // Use max remaining spots across trainers
+        if (slot.remainingSpots > combined.remainingSpots) {
+          combined.remainingSpots = slot.remainingSpots;
+        }
+      });
+
+      // Convert map to array and sort by date/time
+      const combinedSlots = Array.from(slotMap.values()).sort((a, b) => {
+        if (a.date !== b.date) return a.date.localeCompare(b.date);
+        return a.startTime.localeCompare(b.startTime);
+      });
+
+      res.json(combinedSlots);
+    } catch (error) {
+      console.error("Failed to fetch combined availability:", error);
+      res.status(500).json({ error: "Failed to fetch combined availability" });
+    }
+  });
+
+  // Get bookings with slot details
+  app.get("/api/bookings/details", async (_req, res) => {
+    try {
+      const bookings = await storage.getBookings();
+      const bookingsWithDetails = await Promise.all(
+        bookings.map(async (booking) => {
+          const slot = await storage.getTimeSlot(booking.slotId);
+          const allBookingsForSlot = await storage.getBookingsBySlotId(booking.slotId);
+          
+          return {
+            ...booking,
+            date: slot?.date,
+            startTime: slot?.startTime,
+            endTime: slot?.endTime,
+            currentCapacity: allBookingsForSlot.length,
+            maxCapacity: slot?.maxCapacity,
+          };
+        })
+      );
+      res.json(bookingsWithDetails);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch booking details" });
+    }
+  });
+
+  // Trainers API
+  app.get("/api/trainers", async (_req, res) => {
+    try {
+      const trainers = await storage.getTrainers();
+      // Remove passwords from response
+      const sanitizedTrainers = trainers.map(sanitizeTrainer);
+      res.json(sanitizedTrainers);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch trainers" });
+    }
+  });
+
+  app.get("/api/trainers/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const trainer = await storage.getTrainer(id);
+      if (trainer) {
+        // Remove password from response
+        res.json(sanitizeTrainer(trainer));
+      } else {
+        res.status(404).json({ error: "Trainer not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch trainer" });
+    }
+  });
+
+  app.post("/api/trainers", requireAdmin, async (req, res) => {
+    try {
+      const validatedData = insertTrainerSchema.parse(req.body);
+      
+      // Hash password if provided
+      if (validatedData.password) {
+        validatedData.password = await hashPassword(validatedData.password);
+      }
+      
+      const trainer = await storage.createTrainer(validatedData);
+      // Remove password from response
+      res.json(sanitizeTrainer(trainer));
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to create trainer" });
+      }
+    }
+  });
+
+  app.patch("/api/trainers/:id", requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const validatedData = insertTrainerSchema.partial().parse(req.body);
+      
+      // Hash password if being updated
+      if (validatedData.password) {
+        validatedData.password = await hashPassword(validatedData.password);
+      }
+      
+      const trainer = await storage.updateTrainer(id, validatedData);
+      if (trainer) {
+        // Remove password from response
+        res.json(sanitizeTrainer(trainer));
+      } else {
+        res.status(404).json({ error: "Trainer not found" });
+      }
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to update trainer" });
+      }
+    }
+  });
+
+  // Password reset endpoint
+  app.patch("/api/trainers/:id/password", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { newPassword, currentPassword } = req.body;
+      const currentUser = req.user as any;
+
+      if (!newPassword || newPassword.length < 6) {
+        return res.status(400).json({ error: "New password must be at least 6 characters" });
+      }
+
+      // If user is not admin and trying to change someone else's password
+      if (currentUser.role !== "admin" && currentUser.id !== id) {
+        return res.status(403).json({ error: "You can only change your own password" });
+      }
+
+      // If user is changing their own password (not admin), verify current password
+      if (currentUser.id === id && currentUser.role !== "admin") {
+        if (!currentPassword) {
+          return res.status(400).json({ error: "Current password is required" });
+        }
+        const trainer = await storage.getTrainer(id);
+        if (!trainer || !trainer.password) {
+          return res.status(404).json({ error: "Trainer not found" });
+        }
+        const { comparePassword } = await import("./passwordUtils");
+        const isValid = await comparePassword(currentPassword, trainer.password);
+        if (!isValid) {
+          return res.status(401).json({ error: "Current password is incorrect" });
+        }
+      }
+
+      // Hash the new password
+      const hashedPassword = await hashPassword(newPassword);
+      const trainer = await storage.updateTrainer(id, { password: hashedPassword });
+      
+      if (trainer) {
+        res.json({ success: true, message: "Password updated successfully" });
+      } else {
+        res.status(404).json({ error: "Trainer not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update password" });
+    }
+  });
+
+  app.delete("/api/trainers/:id", requireAdmin, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Check if trainer has any time slots
+      const slots = await storage.getTimeSlots(id);
+      if (slots.length > 0) {
+        return res.status(400).json({ 
+          error: "Cannot delete trainer with existing time slots. Please delete all time slots first." 
+        });
+      }
+      
+      const success = await storage.deleteTrainer(id);
+      if (success) {
+        res.json({ success: true });
+      } else {
+        res.status(404).json({ error: "Trainer not found" });
+      }
+    } catch (error) {
+      console.error("Failed to delete trainer:", error);
+      res.status(500).json({ error: "Failed to delete trainer" });
+    }
+  });
+
+  // Public Settings API (for booking page - no auth required)
+  app.get("/api/public/settings", async (_req, res) => {
+    try {
+      const settings = await storage.getTrainerSettings(DEFAULT_TRAINER_ID);
+      if (!settings) {
+        return res.status(404).json({ error: "Settings not found" });
+      }
+      // Return only safe, display-oriented fields (no sensitive credentials)
+      const publicSettings = {
+        brandName: settings.brandName,
+        brandDescription: settings.brandDescription,
+        logoUrl: settings.logoUrl,
+        heroImageUrl: settings.heroImageUrl,
+        welcomeMessage: settings.welcomeMessage,
+        timeZone: settings.timeZone,
+        language: settings.language,
+      };
+      res.json(publicSettings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  // Trainer Settings API
+  app.get("/api/settings", requireAuth, async (_req, res) => {
+    try {
+      const settings = await storage.getTrainerSettings(DEFAULT_TRAINER_ID);
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch settings" });
+    }
+  });
+
+  app.patch("/api/settings", requireAuth, async (req, res) => {
+    try {
+      const validatedData = insertTrainerSettingsSchema.partial().parse(req.body);
+      const settings = await storage.updateTrainerSettings(DEFAULT_TRAINER_ID, validatedData);
+      res.json(settings);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.errors });
+      } else {
+        res.status(500).json({ error: "Failed to update settings" });
+      }
+    }
+  });
+
+  // ============ SLOT AND DAY BLOCKING API ============
+  
+  // Toggle slot blocked status
+  app.patch("/api/slots/:id/block", requireAuth, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { isBlocked } = req.body;
+      
+      if (typeof isBlocked !== "boolean") {
+        res.status(400).json({ error: "isBlocked must be a boolean" });
+        return;
+      }
+      
+      // Verify slot belongs to the authenticated trainer
+      const existingSlot = await storage.getTimeSlot(id);
+      if (!existingSlot) {
+        res.status(404).json({ error: "Slot not found" });
+        return;
+      }
+      
+      if (existingSlot.trainerId !== DEFAULT_TRAINER_ID) {
+        res.status(403).json({ error: "Unauthorized to modify this slot" });
+        return;
+      }
+      
+      const slot = await storage.toggleSlotBlocked(id, isBlocked);
+      if (slot) {
+        res.json(slot);
+      } else {
+        res.status(404).json({ error: "Slot not found" });
+      }
+    } catch (error) {
+      console.error("Failed to toggle slot block:", error);
+      res.status(500).json({ error: "Failed to toggle slot block" });
+    }
+  });
+
+  // Get blocked days
+  app.get("/api/blocked-days", requireAuth, async (req: any, res) => {
+    try {
+      // Support trainerId query param, fallback to logged in user
+      const trainerId = req.query.trainerId || (req.user?.id || DEFAULT_TRAINER_ID);
+      const blockedDays = await storage.getBlockedDays(trainerId);
+      res.json(blockedDays);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch blocked days" });
+    }
+  });
+
+  // Block a day
+  app.post("/api/blocked-days", requireAuth, async (req: any, res) => {
+    try {
+      const { date, reason, trainerId } = req.body;
+      
+      if (!date) {
+        res.status(400).json({ error: "date is required" });
+        return;
+      }
+      
+      const targetTrainerId = trainerId || DEFAULT_TRAINER_ID;
+      const currentUser = req.user;
+      
+      // Only allow managing other trainers if user is admin
+      if (currentUser.role !== "admin" && currentUser.id !== targetTrainerId) {
+        res.status(403).json({ error: "You can only manage your own availability" });
+        return;
+      }
+      
+      const blockedDay = await storage.blockDay({
+        trainerId: targetTrainerId,
+        date,
+        reason: reason || null,
+      });
+      res.json(blockedDay);
+    } catch (error: any) {
+      if (error.code === "23505") { // PostgreSQL unique violation
+        res.status(409).json({ error: "Day is already blocked" });
+      } else {
+        console.error("Failed to block day:", error);
+        res.status(500).json({ error: "Failed to block day" });
+      }
+    }
+  });
+
+  // Unblock a day
+  app.delete("/api/blocked-days/:date", requireAuth, async (req: any, res) => {
+    try {
+      const { date } = req.params;
+      const trainerId = req.query.trainerId || DEFAULT_TRAINER_ID;
+      const currentUser = req.user;
+      
+      // Only allow managing other trainers if user is admin
+      if (currentUser.role !== "admin" && currentUser.id !== trainerId) {
+        res.status(403).json({ error: "You can only manage your own availability" });
+        return;
+      }
+      
+      const success = await storage.unblockDay(trainerId, date);
+      if (success) {
+        res.json({ success: true });
+      } else {
+        res.status(404).json({ error: "Blocked day not found" });
+      }
+    } catch (error) {
+      res.status(500).json({ error: "Failed to unblock day" });
+    }
+  });
+
+  // ============ END SLOT AND DAY BLOCKING API ============
+
+  // Dialer Integration API
+  // Helper function to parse slot date/time in Pacific Time timezone
+  const parseSlotDateTimeInPacific = (date: string, startTime: string): Date => {
+    // Slots are stored as YYYY-MM-DD and HH:MM in Pacific Time
+    // Parse the date/time as if it's in America/Los_Angeles timezone
+    // and return as a proper UTC Date object
+    
+    const [year, month, day] = date.split('-').map(Number);
+    const [hours, minutes] = startTime.split(':').map(Number);
+    
+    // Create a localized datetime string
+    const localDateStr = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
+    
+    // Parse this as a Pacific Time datetime
+    // We'll create the date and check if it's in PDT or PST using toLocaleString
+    const testDate = new Date(`${localDateStr}-08:00`); // Start with PST assumption
+    const tzName = testDate.toLocaleString('en-US', { 
+      timeZone: 'America/Los_Angeles', 
+      timeZoneName: 'short' 
+    });
+    
+    // Determine actual offset: PDT = UTC-7, PST = UTC-8
+    const offset = tzName.includes('PDT') ? '-07:00' : '-08:00';
+    
+    // Create the final datetime with correct offset
+    return new Date(`${localDateStr}${offset}`);
+  };
+  
+  // Middleware to authenticate dialer requests using API key
+  const requireDialerAuth = (req: any, res: any, next: any) => {
+    const apiKey = req.headers['x-api-key'];
+    const expectedApiKey = process.env.DIALER_API_KEY;
+    
+    if (!expectedApiKey) {
+      console.error("DIALER_API_KEY not configured");
+      res.status(500).json({ error: "API key not configured" });
+      return;
+    }
+    
+    if (!apiKey || apiKey !== expectedApiKey) {
+      res.status(401).json({ error: "Unauthorized: Invalid API key" });
+      return;
+    }
+    
+    next();
+  };
+
+  // GET /api/dialer/bookings - Fetch all upcoming confirmed bookings with full details
+  app.get("/api/dialer/bookings", requireDialerAuth, async (_req, res) => {
+    try {
+      const allBookings = await storage.getBookings();
+      
+      // Filter only confirmed bookings
+      const confirmedBookings = allBookings.filter(b => b.status === "confirmed");
+      
+      // Get current date/time for filtering upcoming bookings
+      const now = new Date();
+      
+      const bookingsWithDetails = await Promise.all(
+        confirmedBookings.map(async (booking) => {
+          const slot = await storage.getTimeSlot(booking.slotId);
+          
+          if (!slot) return null;
+          
+          // Parse slot date and time in Pacific Time timezone
+          const slotDateTime = parseSlotDateTimeInPacific(slot.date, slot.startTime);
+          
+          // Only include upcoming bookings
+          if (slotDateTime <= now) return null;
+          
+          return {
+            bookingId: booking.id,
+            customerName: booking.customerName,
+            customerEmail: booking.customerEmail,
+            customerPhone: booking.customerPhone,
+            customerCompany: booking.customerCompany,
+            sessionType: booking.sessionType,
+            trainingTopic: booking.trainingTopic,
+            date: slot.date,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            slotDateTime: slotDateTime.toISOString(),
+            status: booking.status,
+            createdAt: booking.createdAt,
+          };
+        })
+      );
+      
+      // Filter out nulls and sort by datetime
+      const upcomingBookings = bookingsWithDetails
+        .filter(b => b !== null)
+        .sort((a, b) => new Date(a!.slotDateTime).getTime() - new Date(b!.slotDateTime).getTime());
+      
+      res.json(upcomingBookings);
+    } catch (error) {
+      console.error("Dialer API error:", error);
+      res.status(500).json({ error: "Failed to fetch bookings for dialer" });
+    }
+  });
+
+  // GET /api/dialer/upcoming-reminders - Fetch bookings needing reminders (within next 1-2 hours)
+  app.get("/api/dialer/upcoming-reminders", requireDialerAuth, async (req, res) => {
+    try {
+      const allBookings = await storage.getBookings();
+      
+      // Filter only confirmed bookings
+      const confirmedBookings = allBookings.filter(b => b.status === "confirmed");
+      
+      // Get current time and time window for reminders
+      const now = new Date();
+      const oneHourFromNow = new Date(now.getTime() + 60 * 60 * 1000);
+      const twoHoursFromNow = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+      
+      const bookingsNeedingReminders = await Promise.all(
+        confirmedBookings.map(async (booking) => {
+          const slot = await storage.getTimeSlot(booking.slotId);
+          
+          if (!slot) return null;
+          
+          // Parse slot date and time in Pacific Time timezone
+          const slotDateTime = parseSlotDateTimeInPacific(slot.date, slot.startTime);
+          
+          // Check if booking is within the reminder window (1-2 hours from now)
+          if (slotDateTime <= oneHourFromNow || slotDateTime > twoHoursFromNow) {
+            return null;
+          }
+          
+          return {
+            bookingId: booking.id,
+            customerName: booking.customerName,
+            customerEmail: booking.customerEmail,
+            customerPhone: booking.customerPhone,
+            customerCompany: booking.customerCompany,
+            sessionType: booking.sessionType,
+            trainingTopic: booking.trainingTopic,
+            date: slot.date,
+            startTime: slot.startTime,
+            endTime: slot.endTime,
+            slotDateTime: slotDateTime.toISOString(),
+            minutesUntilSession: Math.floor((slotDateTime.getTime() - now.getTime()) / (60 * 1000)),
+            status: booking.status,
+          };
+        })
+      );
+      
+      // Filter out nulls and sort by datetime
+      const reminders = bookingsNeedingReminders
+        .filter(b => b !== null)
+        .sort((a, b) => new Date(a!.slotDateTime).getTime() - new Date(b!.slotDateTime).getTime());
+      
+      res.json(reminders);
+    } catch (error) {
+      console.error("Dialer API error:", error);
+      res.status(500).json({ error: "Failed to fetch reminder bookings" });
+    }
+  });
+
+  // PATCH /api/dialer/confirmation - Update booking based on customer confirmation
+  app.patch("/api/dialer/confirmation", requireDialerAuth, async (req, res) => {
+    try {
+      const { bookingId, confirmed, action } = req.body;
+      
+      if (!bookingId) {
+        res.status(400).json({ error: "bookingId is required" });
+        return;
+      }
+      
+      const booking = await storage.getBooking(bookingId);
+      if (!booking) {
+        res.status(404).json({ error: "Booking not found" });
+        return;
+      }
+      
+      // Handle different actions based on customer IVR response
+      // action can be: "confirmed", "postpone_requested", "no_answer", "cancelled"
+      let newStatus = booking.status;
+      
+      if (action === "confirmed") {
+        // Customer confirmed - keep status as confirmed
+        newStatus = "confirmed";
+      } else if (action === "postpone_requested") {
+        // Customer wants to postpone - you can add custom logic here
+        // For now, we'll keep it confirmed but you could add a flag
+        newStatus = "confirmed"; // Or add a new status type
+      } else if (action === "cancelled" || action === "no_answer") {
+        // Customer cancelled or no answer - optionally cancel
+        // You can customize this behavior
+        newStatus = booking.status; // Keep current status
+      }
+      
+      // Note: The current schema doesn't have a field for confirmation status
+      // You might want to add a confirmationStatus field to the bookings table
+      // For now, this endpoint acknowledges the dialer's webhook
+      
+      res.json({ 
+        success: true,
+        bookingId,
+        action,
+        currentStatus: booking.status,
+        message: "Confirmation received from dialer"
+      });
+    } catch (error) {
+      console.error("Dialer API error:", error);
+      res.status(500).json({ error: "Failed to process confirmation" });
+    }
+  });
+
+  const httpServer = createServer(app);
+
+  return httpServer;
+}
