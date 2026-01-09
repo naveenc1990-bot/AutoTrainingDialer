@@ -1971,8 +1971,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       console.log("[Training Webhook] Received booking notification");
       
-      // Security: Validate HMAC signature from scheduler
-      const signature = req.headers["x-webhook-signature"] as string;
+      // Security: Validate HMAC signature from scheduler (accept both header names)
+      const signature = (req.headers["x-webhook-signature"] || req.headers["x-signature"]) as string;
       const payload = JSON.stringify(req.body);
       
       if (!signature) {

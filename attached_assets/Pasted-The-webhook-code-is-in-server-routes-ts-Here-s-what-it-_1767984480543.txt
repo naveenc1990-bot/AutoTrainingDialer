@@ -1,0 +1,72 @@
+The webhook code is in server/routes.ts. Here's what it looks like:
+
+1. The webhook notification function (near the top of the file):
+
+// Webhook notification for dialer integration
+const DIALER_WEBHOOK_URL = "https://ivr-dialer-training-scheduler-naveenc1990.replit.app/api/training-bookings/webhook";
+async function notifyDialer(booking: {
+  id: string;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+  customerCompany: string | null;
+  sessionType: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+}) {
+  try {
+    const payload = {
+      eventType: "booking.created",
+      bookingId: booking.id,
+      customer: {
+        name: booking.customerName,
+        email: booking.customerEmail,
+        phone: booking.customerPhone,
+        company: booking.customerCompany,
+      },
+      sessionType: booking.sessionType,
+      startAt: `${booking.date}T${booking.startTime}:00`,
+      timezone: "PST",
+    };
+    
+    const secret = process.env.SCHEDULER_WEBHOOK_SECRET || "";
+    const signature = crypto.createHmac("sha256", secret)
+      .update(JSON.stringify(payload))
+      .digest("hex");
+    
+    await fetch(DIALER_WEBHOOK_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Signature": signature,
+      },
+      body: JSON.stringify(payload),
+    });
+    
+    console.log(`[WEBHOOK] Notified dialer of booking ${booking.id}`);
+  } catch (error) {
+    console.error("[WEBHOOK] Failed to notify dialer:", error);
+  }
+}
+2. Called after each booking is saved (3 locations):
+
+Regular bookings (~line 371): After storage.createBooking(validatedData)
+Split bookings (30-min modules) (~line 331): After storage.splitSlotAndBook()
+Round-robin bookings (~line 547 and ~line 583): After booking creation
+Each call looks like:
+
+const booking = await storage.createBooking(validatedData);
+// Notify dialer of new booking
+notifyDialer({
+  id: booking.id,
+  customerName: booking.customerName,
+  customerEmail: booking.customerEmail,
+  customerPhone: customerPhone,
+  customerCompany: booking.customerCompany,
+  sessionType: booking.sessionType,
+  date: slot.date,
+  startTime: slot.startTime,
+  endTime: slot.endTime,
+});
+res.json(booking);
