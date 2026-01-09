@@ -4,13 +4,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CallLog, Contact, Campaign } from "@shared/schema";
-import { Download, Phone, CheckCircle, XCircle, PhoneOff, Clock, Filter } from "lucide-react";
+import { Download, Phone, CheckCircle, XCircle, PhoneOff, Clock, Filter, CalendarIcon } from "lucide-react";
 import { useState } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Calendar } from "@/components/ui/calendar";
+import { format } from "date-fns";
 
 export default function CallReport() {
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
   const [outcomeFilter, setOutcomeFilter] = useState<string>("all");
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
 
   const { data: callLogs = [], isLoading } = useQuery<CallLog[]>({
     queryKey: ["/api/call-logs"],
@@ -85,6 +89,18 @@ export default function CallReport() {
   const filteredLogs = callLogs
     .filter(log => selectedCampaign === "all" || log.campaignId === selectedCampaign)
     .filter(log => {
+      if (selectedDate) {
+        const logDate = new Date(log.startedAt);
+        const filterDate = new Date(selectedDate);
+        return (
+          logDate.getFullYear() === filterDate.getFullYear() &&
+          logDate.getMonth() === filterDate.getMonth() &&
+          logDate.getDate() === filterDate.getDate()
+        );
+      }
+      return true;
+    })
+    .filter(log => {
       if (outcomeFilter === "all") return true;
       if (outcomeFilter === "accepted") return log.outcome === "accepted" || log.outcome === "accepted-sms-failed";
       if (outcomeFilter === "declined") return log.outcome === "declined" || log.outcome === "declined-link-sent";
@@ -152,6 +168,35 @@ export default function CallReport() {
         <div className="flex flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <Filter className="h-4 w-4 text-muted-foreground" />
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="w-[200px] justify-start text-left font-normal" data-testid="button-date-filter">
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {selectedDate ? format(selectedDate, "MMM d, yyyy") : "All dates"}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={selectedDate}
+                  onSelect={setSelectedDate}
+                  initialFocus
+                />
+                {selectedDate && (
+                  <div className="p-2 border-t">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setSelectedDate(undefined)}
+                      data-testid="button-clear-date"
+                    >
+                      Clear date filter
+                    </Button>
+                  </div>
+                )}
+              </PopoverContent>
+            </Popover>
             <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
               <SelectTrigger className="w-[200px]" data-testid="select-campaign-filter">
                 <SelectValue placeholder="All campaigns" />
