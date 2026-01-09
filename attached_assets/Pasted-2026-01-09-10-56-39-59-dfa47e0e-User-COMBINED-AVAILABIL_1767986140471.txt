@@ -1,0 +1,136 @@
+2026-01-09 10:56:39.59
+dfa47e0e
+User
+[COMBINED-AVAILABILITY] Aggregating slots for 2 active trainers
+2026-01-09 10:56:40.52
+dfa47e0e
+User
+6:56:40 PM [express] GET /api/slots/combined-availability 200 in 959ms :: [{"id":"combined-2026-01-0…
+2026-01-09 11:00:29.69
+f6bcdd50
+System
+starting up user application
+2026-01-09 11:00:29.69
+f6bcdd50
+System
+forwarding local port 5000 to external port 80 (mapped as 1104)
+2026-01-09 11:00:29.69
+f6bcdd50
+System
+metasidecar: loaded enterprise status from environment is_enterprise=false
+2026-01-09 11:00:31.77
+f6bcdd50
+User
+> NODE_ENV=production node dist/index.js
+2026-01-09 11:00:31.77
+f6bcdd50
+User
+> rest-express@1.0.0 start
+2026-01-09 11:00:33.28
+f6bcdd50
+User
+7:00:33 PM [express] serving on port 5000
+2026-01-09 11:00:50.84
+f6bcdd50
+User
+7:00:50 PM [express] GET /api/public/settings 304 in 966ms :: {"brandName":"TrainBook","brandDescrip…
+2026-01-09 11:00:52.11
+f6bcdd50
+User
+[COMBINED-AVAILABILITY] Aggregating slots for 2 active trainers
+2026-01-09 11:00:55.16
+f6bcdd50
+User
+7:00:55 PM [express] GET /api/slots/combined-availability 304 in 5232ms :: [{"id":"combined-2026-01-…
+2026-01-09 11:01:15.97
+f6bcdd50
+User
+[ROUND-ROBIN] Booking request for 2026-01-09 12:30-13:00, topic: Azuga UI - Maintenance
+2026-01-09 11:01:16.59
+f6bcdd50
+User
+[ROUND-ROBIN] Found 60-min slot e5ddd69e-a71d-49d5-ae11-7cd20b1286f6 that can be split for 30-min booking
+2026-01-09 11:01:17.10
+f6bcdd50
+User
+[ROUND-ROBIN] Found 60-min slot ce2fecfc-baf7-4be5-93d0-8abb97702ca1 that can be split for 30-min booking
+2026-01-09 11:01:17.19
+f6bcdd50
+User
+[ROUND-ROBIN] Selected trainer 8fbfbf4b-636d-493f-b250-f35b89888c96 with slot e5ddd69e-a71d-49d5-ae11-7cd20b1286f6, needsSplit: true
+2026-01-09 11:01:17.45
+f6bcdd50
+User
+[TRANSACTION] Successfully split slot e5ddd69e-a71d-49d5-ae11-7cd20b1286f6 into 149fc647-7422-476d-b7c8-7ab7cad2e93f and 039fc55e-593b-4647-aa50-2d98367ff4b2, created booking 3cf82b87-8816-4f11-96e9-77bf908c8622 on first slot
+2026-01-09 11:01:17.48
+f6bcdd50
+User
+[ROUND-ROBIN] Split+book succeeded - booking 3cf82b87-8816-4f11-96e9-77bf908c8622 created
+2026-01-09 11:01:17.52
+f6bcdd50
+User
+7:01:17 PM [express] POST /api/bookings/round-robin 200 in 1550ms :: {"id":"3cf82b87-8816-4f11-96e9-…
+2026-01-09 11:01:17.56
+f6bcdd50
+User
+[WEBHOOK] Dialer notified of new booking: 3cf82b87-8816-4f11-96e9-77bf908c8622
+2026-01-09 11:01:17.83
+f6bcdd50
+User
+[COMBINED-AVAILABILITY] Aggregating slots for 2 active trainers
+2026-01-09 11:01:20.40
+f6bcdd50
+User
+7:01:20 PM [express] GET /api/slots/combined-availability 200 in 2604ms :: [{"id":"combined-2026-01-…
+2026-01-09 11:03:30.83
+dfa47e0e
+System
+system: received signal terminated
+2026-01-09 11:10:24.92
+f6bcdd50
+User
+[ROUND-ROBIN] Booking request for 2026-01-09 12:30-13:30, topic: Azuga AFM (Azuga Fleet Mobile app)
+2026-01-09 11:10:27.44
+f6bcdd50
+User
+[ROUND-ROBIN] Selected trainer d14428f6-a3c3-4d10-8616-e606117c7816 with slot ce2fecfc-baf7-4be5-93d0-8abb97702ca1, needsSplit: false
+2026-01-09 11:10:27.50
+f6bcdd50
+User
+7:10:27 PM [express] POST /api/bookings/round-robin 200 in 2582ms :: {"id":"575e16b6-bc3d-4b5d-9683-…
+2026-01-09 11:10:27.52
+f6bcdd50
+User
+[WEBHOOK] Dialer notified of new booking: 575e16b6-bc3d-4b5d-9683-ad08847367a5
+2026-01-09 11:10:27.82
+f6bcdd50
+User
+[COMBINED-AVAILABILITY] Aggregating slots for 2 active trainers
+2026-01-09 11:10:28.88
+f6bcdd50
+User
+7:10:28 PM [express] GET /api/slots/combined-availability 200 in 1093ms :: [{"id":"combined-2026-01-…
+2026-01-09 11:10:47.51
+f6bcdd50
+User
+[ROUND-ROBIN] Booking request for 2026-01-09 13:00-13:30, topic: Azuga UI - Maintenance
+2026-01-09 11:10:48.79
+f6bcdd50
+User
+[ROUND-ROBIN] Selected trainer 8fbfbf4b-636d-493f-b250-f35b89888c96 with slot 039fc55e-593b-4647-aa50-2d98367ff4b2, needsSplit: false
+2026-01-09 11:10:48.84
+f6bcdd50
+User
+7:10:48 PM [express] POST /api/bookings/round-robin 200 in 1330ms :: {"id":"cba603da-b5f4-45c6-a134-…
+2026-01-09 11:10:48.86
+f6bcdd50
+User
+[WEBHOOK] Dialer notified of new booking: cba603da-b5f4-45c6-a134-e7591a6ca8d2
+2026-01-09 11:10:49.22
+f6bcdd50
+User
+[COMBINED-AVAILABILITY] Aggregating slots for 2 active trainers
+2026-01-09 11:10:50.22
+f6bcdd50
+User
+7:10:50 PM [express] GET /api/slots/combined-availability 200 in 1029ms :: [{"id":"combined-2026-01-…
