@@ -86,6 +86,28 @@ export const dncList = pgTable("dnc_list", {
   addedAt: timestamp("added_at").notNull().defaultNow(),
 });
 
+export const trainingBookings = pgTable("training_bookings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  schedulerEventId: text("scheduler_event_id").unique(),
+  bookingId: text("booking_id").unique(),
+  contactId: varchar("contact_id"),
+  phoneNumber: text("phone_number").notNull(),
+  customerName: text("customer_name"),
+  customerEmail: text("customer_email"),
+  company: text("company"),
+  sessionType: text("session_type").default("1-to-1"),
+  startAt: timestamp("start_at").notNull(),
+  endAt: timestamp("end_at"),
+  timezone: text("timezone").default("EST"),
+  status: text("status").notNull().default("booked"),
+  reminder24hSentAt: timestamp("reminder_24h_sent_at"),
+  reminder1hSentAt: timestamp("reminder_1h_sent_at"),
+  reminder24hCallLogId: varchar("reminder_24h_call_log_id"),
+  reminder1hCallLogId: varchar("reminder_1h_call_log_id"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 export const insertCampaignSchema = createInsertSchema(campaigns).omit({
   id: true,
   createdAt: true,
@@ -115,6 +137,12 @@ export const insertDncSchema = createInsertSchema(dncList).omit({
   addedAt: true,
 });
 
+export const insertTrainingBookingSchema = createInsertSchema(trainingBookings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export type Campaign = typeof campaigns.$inferSelect;
 export type InsertCampaign = z.infer<typeof insertCampaignSchema>;
 
@@ -132,3 +160,6 @@ export type InsertAvailabilitySlot = z.infer<typeof insertAvailabilitySlotSchema
 
 export type DncEntry = typeof dncList.$inferSelect;
 export type InsertDnc = z.infer<typeof insertDncSchema>;
+
+export type TrainingBooking = typeof trainingBookings.$inferSelect;
+export type InsertTrainingBooking = z.infer<typeof insertTrainingBookingSchema>;
