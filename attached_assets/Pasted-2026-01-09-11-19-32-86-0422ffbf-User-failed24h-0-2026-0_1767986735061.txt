@@ -1,0 +1,140 @@
+2026-01-09 11:19:32.86
+0422ffbf
+User
+failed24h: 0,
+2026-01-09 11:19:32.86
+0422ffbf
+User
+[Callback Scheduler] No due callbacks found
+2026-01-09 11:19:57.18
+0422ffbf
+User
+7:19:57 PM [express] GET /api/training-bookings 304 in 313ms :: []
+2026-01-09 11:19:57.22
+0422ffbf
+User
+7:19:57 PM [express] GET /api/training-bookings/pending-reminders 304 in 353ms :: {"pending24h":0,"p…
+2026-01-09 11:21:02.54
+863547fc
+System
+starting up user application
+2026-01-09 11:21:02.54
+863547fc
+System
+forwarding local port 5000 to external port 80 (mapped as 1104)
+2026-01-09 11:21:02.54
+863547fc
+System
+metasidecar: loaded enterprise status from environment is_enterprise=false
+2026-01-09 11:21:04.01
+863547fc
+User
+> rest-express@1.0.0 start
+2026-01-09 11:21:04.01
+863547fc
+User
+> NODE_ENV=production node dist/index.js
+2026-01-09 11:21:06.21
+863547fc
+User
+SendGrid email service initialized
+2026-01-09 11:21:06.35
+863547fc
+User
+7:21:06 PM [express] serving on port 5000
+2026-01-09 11:21:36.23
+863547fc
+User
+[Callback Scheduler] Running initial callback check...
+2026-01-09 11:21:36.23
+863547fc
+User
+[Callback Scheduler] Checking for due callbacks...
+2026-01-09 11:21:45.65
+863547fc
+User
+[Callback Scheduler] No due callbacks found
+2026-01-09 11:22:06.22
+863547fc
+User
+[Training Reminders] Running initial reminder check...
+2026-01-09 11:22:06.22
+863547fc
+User
+[Training Reminders] Checking for due reminders...
+2026-01-09 11:22:09.15
+863547fc
+User
+}
+2026-01-09 11:22:09.15
+863547fc
+User
+success24h: 0,
+2026-01-09 11:22:09.15
+863547fc
+User
+failed24h: 0,
+2026-01-09 11:22:09.15
+863547fc
+User
+success1h: 0,
+2026-01-09 11:22:09.15
+863547fc
+User
+[Training Reminders] Completed: {
+2026-01-09 11:22:09.15
+863547fc
+User
+processed1h: 0,
+2026-01-09 11:22:09.15
+863547fc
+User
+failed1h: 0
+2026-01-09 11:22:09.15
+863547fc
+User
+processed24h: 0,
+2026-01-09 11:22:57.85
+863547fc
+User
+7:22:57 PM [express] GET /api/training-bookings 304 in 359ms :: []
+2026-01-09 11:22:57.89
+863547fc
+User
+7:22:57 PM [express] GET /api/training-bookings/pending-reminders 304 in 370ms :: {"pending24h":0,"p…
+2026-01-09 11:23:00.97
+863547fc
+User
+7:23:00 PM [express] GET /api/appointments 304 in 48ms :: []
+2026-01-09 11:23:01.12
+863547fc
+User
+7:23:01 PM [express] GET /api/call-logs 304 in 198ms :: [{"id":"34031ddd-39ca-4413-805e-fe8071f8241f…
+2026-01-09 11:23:01.24
+863547fc
+User
+7:23:01 PM [express] GET /api/campaigns 304 in 322ms :: [{"id":"b35f3d10-64d4-47e6-a89c-b43ad83923d2…
+2026-01-09 11:23:05.86
+863547fc
+User
+7:23:05 PM [express] GET /api/training-bookings 304 in 47ms :: []
+2026-01-09 11:23:05.92
+863547fc
+User
+7:23:05 PM [express] GET /api/training-bookings/pending-reminders 304 in 93ms :: {"pending24h":0,"pe…
+2026-01-09 11:24:15.78
+863547fc
+User
+7:24:15 PM [express] GET /api/training-bookings 304 in 367ms :: []
+2026-01-09 11:24:29.59
+0422ffbf
+User
+[Callback Scheduler] Checking for due callbacks...
+2026-01-09 11:24:31.16
+0422ffbf
+User
+[Callback Scheduler] No due callbacks found
+2026-01-09 11:24:31.16
+0422ffbf
+User
+[Callback Scheduler] No due callbacks found
