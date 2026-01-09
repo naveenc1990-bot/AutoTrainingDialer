@@ -5,16 +5,93 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CallLog, Contact, Campaign } from "@shared/schema";
 import { Download, Phone, CheckCircle, XCircle, PhoneOff, Clock, Filter, CalendarIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
-import { format } from "date-fns";
+import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subDays } from "date-fns";
+
+type DateRangePreset = "all" | "today" | "yesterday" | "this-week" | "this-month" | "this-quarter" | "this-fy" | "custom";
+
+function getFinancialYearStart(date: Date): Date {
+  const year = date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
+  return new Date(year, 3, 1);
+}
+
+function getFinancialYearEnd(date: Date): Date {
+  const year = date.getMonth() >= 3 ? date.getFullYear() + 1 : date.getFullYear();
+  return new Date(year, 2, 31, 23, 59, 59, 999);
+}
+
+function getFinancialQuarterStart(date: Date): Date {
+  const month = date.getMonth();
+  let quarterStartMonth: number;
+  if (month >= 3 && month <= 5) quarterStartMonth = 3;
+  else if (month >= 6 && month <= 8) quarterStartMonth = 6;
+  else if (month >= 9 && month <= 11) quarterStartMonth = 9;
+  else quarterStartMonth = 0;
+  
+  const year = quarterStartMonth === 0 && month >= 0 && month <= 2 ? date.getFullYear() : date.getFullYear();
+  return new Date(year, quarterStartMonth, 1);
+}
+
+function getFinancialQuarterEnd(date: Date): Date {
+  const month = date.getMonth();
+  let quarterEndMonth: number;
+  if (month >= 3 && month <= 5) quarterEndMonth = 5;
+  else if (month >= 6 && month <= 8) quarterEndMonth = 8;
+  else if (month >= 9 && month <= 11) quarterEndMonth = 11;
+  else quarterEndMonth = 2;
+  
+  const year = quarterEndMonth === 2 && month >= 0 && month <= 2 ? date.getFullYear() : date.getFullYear();
+  const lastDay = new Date(year, quarterEndMonth + 1, 0).getDate();
+  return new Date(year, quarterEndMonth, lastDay, 23, 59, 59, 999);
+}
 
 export default function CallReport() {
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
   const [outcomeFilter, setOutcomeFilter] = useState<string>("all");
-  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [datePreset, setDatePreset] = useState<DateRangePreset>("all");
+  const [customDate, setCustomDate] = useState<Date | undefined>(undefined);
+
+  const dateRange = useMemo(() => {
+    const today = new Date();
+    switch (datePreset) {
+      case "today":
+        return { start: startOfDay(today), end: endOfDay(today) };
+      case "yesterday":
+        const yesterday = subDays(today, 1);
+        return { start: startOfDay(yesterday), end: endOfDay(yesterday) };
+      case "this-week":
+        return { start: startOfWeek(today, { weekStartsOn: 1 }), end: endOfWeek(today, { weekStartsOn: 1 }) };
+      case "this-month":
+        return { start: startOfMonth(today), end: endOfMonth(today) };
+      case "this-quarter":
+        return { start: getFinancialQuarterStart(today), end: getFinancialQuarterEnd(today) };
+      case "this-fy":
+        return { start: getFinancialYearStart(today), end: getFinancialYearEnd(today) };
+      case "custom":
+        if (customDate) {
+          return { start: startOfDay(customDate), end: endOfDay(customDate) };
+        }
+        return null;
+      default:
+        return null;
+    }
+  }, [datePreset, customDate]);
+
+  const getDatePresetLabel = (preset: DateRangePreset): string => {
+    switch (preset) {
+      case "today": return "Today";
+      case "yesterday": return "Yesterday";
+      case "this-week": return "This Week";
+      case "this-month": return "This Month";
+      case "this-quarter": return "This Quarter (FY)";
+      case "this-fy": return "This Financial Year";
+      case "custom": return customDate ? format(customDate, "MMM d, yyyy") : "Custom Date";
+      default: return "All dates";
+    }
+  };
 
   const { data: callLogs = [], isLoading } = useQuery<CallLog[]>({
     queryKey: ["/api/call-logs"],
@@ -89,14 +166,9 @@ export default function CallReport() {
   const filteredLogs = callLogs
     .filter(log => selectedCampaign === "all" || log.campaignId === selectedCampaign)
     .filter(log => {
-      if (selectedDate) {
+      if (dateRange) {
         const logDate = new Date(log.startedAt);
-        const filterDate = new Date(selectedDate);
-        return (
-          logDate.getFullYear() === filterDate.getFullYear() &&
-          logDate.getMonth() === filterDate.getMonth() &&
-          logDate.getDate() === filterDate.getDate()
-        );
+        return logDate >= dateRange.start && logDate <= dateRange.end;
       }
       return true;
     })
@@ -170,31 +242,89 @@ export default function CallReport() {
             <Filter className="h-4 w-4 text-muted-foreground" />
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" className="w-[200px] justify-start text-left font-normal" data-testid="button-date-filter">
+                <Button variant="outline" className="w-[220px] justify-start text-left font-normal" data-testid="button-date-filter">
                   <CalendarIcon className="mr-2 h-4 w-4" />
-                  {selectedDate ? format(selectedDate, "MMM d, yyyy") : "All dates"}
+                  {getDatePresetLabel(datePreset)}
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="start">
+                <div className="p-2 space-y-1 border-b">
+                  <Button
+                    variant={datePreset === "all" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => { setDatePreset("all"); setCustomDate(undefined); }}
+                    data-testid="button-date-all"
+                  >
+                    All dates
+                  </Button>
+                  <Button
+                    variant={datePreset === "today" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("today")}
+                    data-testid="button-date-today"
+                  >
+                    Today
+                  </Button>
+                  <Button
+                    variant={datePreset === "yesterday" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("yesterday")}
+                    data-testid="button-date-yesterday"
+                  >
+                    Yesterday
+                  </Button>
+                  <Button
+                    variant={datePreset === "this-week" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("this-week")}
+                    data-testid="button-date-week"
+                  >
+                    This Week
+                  </Button>
+                  <Button
+                    variant={datePreset === "this-month" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("this-month")}
+                    data-testid="button-date-month"
+                  >
+                    This Month
+                  </Button>
+                  <Button
+                    variant={datePreset === "this-quarter" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("this-quarter")}
+                    data-testid="button-date-quarter"
+                  >
+                    This Quarter (FY)
+                  </Button>
+                  <Button
+                    variant={datePreset === "this-fy" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("this-fy")}
+                    data-testid="button-date-fy"
+                  >
+                    This Financial Year
+                  </Button>
+                </div>
+                <div className="p-2 border-b">
+                  <p className="text-xs text-muted-foreground mb-2">Or pick a specific date:</p>
+                </div>
                 <Calendar
                   mode="single"
-                  selected={selectedDate}
-                  onSelect={setSelectedDate}
+                  selected={customDate}
+                  onSelect={(date) => {
+                    setCustomDate(date);
+                    if (date) setDatePreset("custom");
+                  }}
                   initialFocus
                 />
-                {selectedDate && (
-                  <div className="p-2 border-t">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="w-full"
-                      onClick={() => setSelectedDate(undefined)}
-                      data-testid="button-clear-date"
-                    >
-                      Clear date filter
-                    </Button>
-                  </div>
-                )}
               </PopoverContent>
             </Popover>
             <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
