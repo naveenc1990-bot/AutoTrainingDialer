@@ -77,8 +77,8 @@ export function AppSidebar() {
             <PhoneCall className="h-6 w-6 text-primary-foreground" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold">IVR Dialer</h2>
-            <p className="text-xs text-muted-foreground">Training Scheduler</p>
+            <h2 className="text-lg font-semibold">Training Dialer</h2>
+            <p className="text-xs text-muted-foreground">Custom Made Dialer</p>
           </div>
         </div>
       </SidebarHeader>

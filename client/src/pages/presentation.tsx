@@ -15,7 +15,7 @@ const slides = [
   {
     id: 1,
     type: "title" as const,
-    title: "Azuga Automated IVR Dialer",
+    title: "Training Custom Made Dialer",
     subtitle: "Intelligent Voice Response System for Training & Customer Engagement",
     footer: "Developed by Alex Perez | Azuga Fleet Management"
   },
