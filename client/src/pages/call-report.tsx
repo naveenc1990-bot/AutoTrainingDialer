@@ -11,7 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Calendar } from "@/components/ui/calendar";
 import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfQuarter, endOfQuarter, startOfYear, endOfYear, subDays } from "date-fns";
 
-type DateRangePreset = "all" | "today" | "yesterday" | "this-week" | "this-month" | "this-quarter" | "this-fy" | "custom";
+type DateRangePreset = "all" | "today" | "yesterday" | "this-week" | "this-month" | "this-quarter" | "this-fy" | "custom" | "custom-range";
 
 function getFinancialYearStart(date: Date): Date {
   const year = date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
@@ -53,6 +53,8 @@ export default function CallReport() {
   const [outcomeFilter, setOutcomeFilter] = useState<string>("all");
   const [datePreset, setDatePreset] = useState<DateRangePreset>("all");
   const [customDate, setCustomDate] = useState<Date | undefined>(undefined);
+  const [customStartDate, setCustomStartDate] = useState<Date | undefined>(undefined);
+  const [customEndDate, setCustomEndDate] = useState<Date | undefined>(undefined);
 
   const dateRange = useMemo(() => {
     const today = new Date();
@@ -75,10 +77,15 @@ export default function CallReport() {
           return { start: startOfDay(customDate), end: endOfDay(customDate) };
         }
         return null;
+      case "custom-range":
+        if (customStartDate && customEndDate) {
+          return { start: startOfDay(customStartDate), end: endOfDay(customEndDate) };
+        }
+        return null;
       default:
         return null;
     }
-  }, [datePreset, customDate]);
+  }, [datePreset, customDate, customStartDate, customEndDate]);
 
   const getDatePresetLabel = (preset: DateRangePreset): string => {
     switch (preset) {
@@ -89,6 +96,11 @@ export default function CallReport() {
       case "this-quarter": return "This Quarter (FY)";
       case "this-fy": return "This Financial Year";
       case "custom": return customDate ? format(customDate, "MMM d, yyyy") : "Custom Date";
+      case "custom-range": 
+        if (customStartDate && customEndDate) {
+          return `${format(customStartDate, "MMM d")} - ${format(customEndDate, "MMM d, yyyy")}`;
+        }
+        return "Custom Range";
       default: return "All dates";
     }
   };
@@ -312,19 +324,77 @@ export default function CallReport() {
                   >
                     This Financial Year
                   </Button>
+                  <Button
+                    variant={datePreset === "custom-range" ? "secondary" : "ghost"}
+                    size="sm"
+                    className="w-full justify-start"
+                    onClick={() => setDatePreset("custom-range")}
+                    data-testid="button-date-custom-range"
+                  >
+                    Custom Range...
+                  </Button>
                 </div>
-                <div className="p-2 border-b">
-                  <p className="text-xs text-muted-foreground mb-2">Or pick a specific date:</p>
-                </div>
-                <Calendar
-                  mode="single"
-                  selected={customDate}
-                  onSelect={(date) => {
-                    setCustomDate(date);
-                    if (date) setDatePreset("custom");
-                  }}
-                  initialFocus
-                />
+                {datePreset === "custom-range" ? (
+                  <div className="p-3 space-y-3">
+                    <div className="flex gap-2 items-center">
+                      <div className="flex-1">
+                        <p className="text-xs text-muted-foreground mb-1">Start Date</p>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="w-full justify-start" data-testid="button-start-date">
+                              <CalendarIcon className="mr-2 h-3 w-3" />
+                              {customStartDate ? format(customStartDate, "MMM d, yyyy") : "Select"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={customStartDate}
+                              onSelect={setCustomStartDate}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                      <span className="text-muted-foreground mt-4">to</span>
+                      <div className="flex-1">
+                        <p className="text-xs text-muted-foreground mb-1">End Date</p>
+                        <Popover>
+                          <PopoverTrigger asChild>
+                            <Button variant="outline" size="sm" className="w-full justify-start" data-testid="button-end-date">
+                              <CalendarIcon className="mr-2 h-3 w-3" />
+                              {customEndDate ? format(customEndDate, "MMM d, yyyy") : "Select"}
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-auto p-0" align="start">
+                            <Calendar
+                              mode="single"
+                              selected={customEndDate}
+                              onSelect={setCustomEndDate}
+                              disabled={(date) => customStartDate ? date < customStartDate : false}
+                              initialFocus
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="p-2 border-b">
+                      <p className="text-xs text-muted-foreground mb-2">Or pick a specific date:</p>
+                    </div>
+                    <Calendar
+                      mode="single"
+                      selected={customDate}
+                      onSelect={(date) => {
+                        setCustomDate(date);
+                        if (date) setDatePreset("custom");
+                      }}
+                      initialFocus
+                    />
+                  </>
+                )}
               </PopoverContent>
             </Popover>
             <Select value={selectedCampaign} onValueChange={setSelectedCampaign}>
