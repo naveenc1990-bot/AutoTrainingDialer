@@ -3,7 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Plus, Upload, Trash2, Phone, PhoneCall } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
@@ -32,6 +33,7 @@ export default function Contacts() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [bulkDialogOpen, setBulkDialogOpen] = useState(false);
   const [quickDialOpen, setQuickDialOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const { toast } = useToast();
 
   const { data: contacts = [], isLoading } = useQuery<Contact[]>({
@@ -125,6 +127,48 @@ export default function Contacts() {
       });
     },
   });
+
+  const bulkDeleteMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      return await apiRequest("POST", "/api/contacts/bulk-delete", { ids });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/contacts"] });
+      setSelectedIds(new Set());
+      toast({
+        title: "Contacts deleted",
+        description: `Successfully deleted ${data.deletedCount} contacts.`,
+      });
+    },
+  });
+
+  const allSelected = contacts.length > 0 && selectedIds.size === contacts.length;
+  const someSelected = selectedIds.size > 0 && selectedIds.size < contacts.length;
+
+  const toggleSelectAll = () => {
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(contacts.map(c => c.id)));
+    }
+  };
+
+  const toggleSelect = (id: string) => {
+    const newSet = new Set(selectedIds);
+    if (newSet.has(id)) {
+      newSet.delete(id);
+    } else {
+      newSet.add(id);
+    }
+    setSelectedIds(newSet);
+  };
+
+  const handleBulkDelete = () => {
+    if (selectedIds.size === 0) return;
+    if (confirm(`Are you sure you want to delete ${selectedIds.size} contacts?`)) {
+      bulkDeleteMutation.mutate(Array.from(selectedIds));
+    }
+  };
 
   const onSubmit = (data: FormData) => {
     createMutation.mutate(data);
@@ -430,18 +474,49 @@ export default function Contacts() {
           </Card>
         ) : (
           <Card>
-            <CardHeader>
-              <CardTitle className="text-lg font-medium">Contact List</CardTitle>
-              <CardDescription>{contacts.length} total contacts</CardDescription>
+            <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg font-medium">Contact List</CardTitle>
+                <CardDescription>{contacts.length} total contacts{selectedIds.size > 0 && ` (${selectedIds.size} selected)`}</CardDescription>
+              </div>
+              {selectedIds.size > 0 && (
+                <Button
+                  variant="destructive"
+                  onClick={handleBulkDelete}
+                  disabled={bulkDeleteMutation.isPending}
+                  data-testid="button-bulk-delete"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  {bulkDeleteMutation.isPending ? "Deleting..." : `Delete ${selectedIds.size}`}
+                </Button>
+              )}
             </CardHeader>
             <CardContent className="p-0">
               <div className="divide-y">
+                <div className="flex items-center gap-4 p-4 bg-muted/50">
+                  <Checkbox
+                    checked={allSelected}
+                    ref={(el) => {
+                      if (el) (el as any).indeterminate = someSelected;
+                    }}
+                    onCheckedChange={toggleSelectAll}
+                    data-testid="checkbox-select-all"
+                  />
+                  <span className="text-sm font-medium text-muted-foreground">
+                    {allSelected ? "Deselect All" : "Select All"}
+                  </span>
+                </div>
                 {contacts.map((contact) => (
                   <div
                     key={contact.id}
-                    className="flex items-center gap-4 p-4"
+                    className={`flex items-center gap-4 p-4 ${selectedIds.has(contact.id) ? "bg-muted/30" : ""}`}
                     data-testid={`contact-${contact.id}`}
                   >
+                    <Checkbox
+                      checked={selectedIds.has(contact.id)}
+                      onCheckedChange={() => toggleSelect(contact.id)}
+                      data-testid={`checkbox-${contact.id}`}
+                    />
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted">
                       <Phone className="h-5 w-5 text-muted-foreground" />
                     </div>
