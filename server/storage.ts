@@ -11,15 +11,18 @@ import {
   type InsertAvailabilitySlot,
   type DncEntry,
   type InsertDnc,
+  type TrainingBooking,
+  type InsertTrainingBooking,
   campaigns,
   contacts,
   callLogs,
   appointments,
   availabilitySlots,
   dncList,
+  trainingBookings,
 } from "@shared/schema";
 import { db } from "../db";
-import { eq, and, lt } from "drizzle-orm";
+import { eq, and, lt, gte, lte, isNull, sql } from "drizzle-orm";
 
 // Normalize phone numbers to ensure proper formatting for Twilio
 function normalizePhoneNumber(phone: string): string {
@@ -78,6 +81,16 @@ export interface IStorage {
   isPhoneOnDnc(phoneNumber: string): Promise<boolean>;
   addToDnc(phoneNumber: string, reason?: string): Promise<DncEntry>;
   removeFromDnc(phoneNumber: string): Promise<boolean>;
+
+  getTrainingBookings(): Promise<TrainingBooking[]>;
+  getTrainingBooking(id: string): Promise<TrainingBooking | undefined>;
+  getTrainingBookingByBookingId(bookingId: string): Promise<TrainingBooking | undefined>;
+  getTrainingBookingByPhone(phoneNumber: string): Promise<TrainingBooking[]>;
+  getBookingsNeedingReminder24h(): Promise<TrainingBooking[]>;
+  getBookingsNeedingReminder1h(): Promise<TrainingBooking[]>;
+  createTrainingBooking(booking: InsertTrainingBooking): Promise<TrainingBooking>;
+  updateTrainingBooking(id: string, updates: Partial<TrainingBooking>): Promise<TrainingBooking | undefined>;
+  cancelTrainingBooking(id: string): Promise<TrainingBooking | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -300,6 +313,82 @@ export class DatabaseStorage implements IStorage {
     const normalized = normalizePhoneNumber(phoneNumber);
     const result = await db.delete(dncList).where(eq(dncList.phoneNumber, normalized)).returning();
     return result.length > 0;
+  }
+
+  async getTrainingBookings(): Promise<TrainingBooking[]> {
+    const result = await db.select().from(trainingBookings).orderBy(trainingBookings.startAt);
+    return result;
+  }
+
+  async getTrainingBooking(id: string): Promise<TrainingBooking | undefined> {
+    const result = await db.select().from(trainingBookings).where(eq(trainingBookings.id, id));
+    return result[0];
+  }
+
+  async getTrainingBookingByBookingId(bookingId: string): Promise<TrainingBooking | undefined> {
+    const result = await db.select().from(trainingBookings).where(eq(trainingBookings.bookingId, bookingId));
+    return result[0];
+  }
+
+  async getTrainingBookingByPhone(phoneNumber: string): Promise<TrainingBooking[]> {
+    const normalized = normalizePhoneNumber(phoneNumber);
+    return await db.select().from(trainingBookings).where(eq(trainingBookings.phoneNumber, normalized));
+  }
+
+  async getBookingsNeedingReminder24h(): Promise<TrainingBooking[]> {
+    const now = new Date();
+    const in23h = new Date(now.getTime() + 23 * 60 * 60 * 1000);
+    const in25h = new Date(now.getTime() + 25 * 60 * 60 * 1000);
+    
+    return await db.select().from(trainingBookings).where(
+      and(
+        eq(trainingBookings.status, "booked"),
+        gte(trainingBookings.startAt, in23h),
+        lte(trainingBookings.startAt, in25h),
+        isNull(trainingBookings.reminder24hSentAt)
+      )
+    );
+  }
+
+  async getBookingsNeedingReminder1h(): Promise<TrainingBooking[]> {
+    const now = new Date();
+    const in50min = new Date(now.getTime() + 50 * 60 * 1000);
+    const in70min = new Date(now.getTime() + 70 * 60 * 1000);
+    
+    return await db.select().from(trainingBookings).where(
+      and(
+        eq(trainingBookings.status, "booked"),
+        gte(trainingBookings.startAt, in50min),
+        lte(trainingBookings.startAt, in70min),
+        isNull(trainingBookings.reminder1hSentAt)
+      )
+    );
+  }
+
+  async createTrainingBooking(booking: InsertTrainingBooking): Promise<TrainingBooking> {
+    const normalizedBooking = {
+      ...booking,
+      phoneNumber: normalizePhoneNumber(booking.phoneNumber),
+    };
+    const result = await db.insert(trainingBookings).values(normalizedBooking).returning();
+    return result[0];
+  }
+
+  async updateTrainingBooking(id: string, updates: Partial<TrainingBooking>): Promise<TrainingBooking | undefined> {
+    const updateData = {
+      ...updates,
+      updatedAt: new Date(),
+    };
+    const result = await db.update(trainingBookings).set(updateData).where(eq(trainingBookings.id, id)).returning();
+    return result[0];
+  }
+
+  async cancelTrainingBooking(id: string): Promise<TrainingBooking | undefined> {
+    const result = await db.update(trainingBookings)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(eq(trainingBookings.id, id))
+      .returning();
+    return result[0];
   }
 }
 
