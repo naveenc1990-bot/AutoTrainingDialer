@@ -595,8 +595,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.type("text/xml");
         res.send(twiml);
     } else if (digit === "2") {
-      const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
-      const smsMessage = `Thank you for your time! Here's the training booking link in case you need it in the future: ${outlookBookingLink}`;
+      const bookingLink = "https://event-scheduler-1--naveenc1990.replit.app";
+      const smsMessage = `Thank you for your time! Here's the training booking link in case you need it in the future: ${bookingLink}`;
       
       console.log(`[IVR] Option 2 - Attempting to send SMS to ${phoneNumber}`);
       let smsSent = false;
@@ -719,8 +719,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[IVR] Phone confirm - Digit: ${digit}, CallSid: ${callSid}`);
 
       if (digit === "4") {
-        const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
-        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
+        const bookingLink = "https://event-scheduler-1--naveenc1990.replit.app";
+        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${bookingLink}`;
         
         console.log(`[IVR] Sending SMS to confirmed number: ${phoneNumber}`);
         let smsSent = false;
@@ -856,8 +856,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
-        const outlookBookingLink = "https://outlook.office.com/book/AzugaTraining1@SalesBridge.onmicrosoft.com/?ismsaljsauthenabled";
-        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${outlookBookingLink}`;
+        const bookingLink = "https://event-scheduler-1--naveenc1990.replit.app";
+        const smsMessage = `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${bookingLink}`;
         
         console.log(`[IVR] Sending SMS to new number: ${formattedNumber}`);
         let smsSent = false;
