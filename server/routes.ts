@@ -2,11 +2,12 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import path from "path";
 import { storage } from "./storage";
-import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema } from "@shared/schema";
+import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema, insertTrainingBookingSchema } from "@shared/schema";
 import { makeCall, sendSMS, generateTwiML, generateVoicemailTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
 import twilio from "twilio";
 import { sendEmail, generateAppointmentEmail, generateRSLEmail } from "./email";
 import { z } from "zod";
+import crypto from "crypto";
 
 // Normalize phone numbers to ensure proper formatting for Twilio
 function normalizePhoneNumber(phone: string): string {
@@ -1930,6 +1931,347 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("[Callback Scheduler] Error in initial check:", error);
     }
   }, 30000);
+
+  // ============================================
+  // TRAINING BOOKING INTEGRATION
+  // ============================================
+
+  // Webhook secret for secure communication with the scheduler
+  const SCHEDULER_WEBHOOK_SECRET = process.env.SCHEDULER_WEBHOOK_SECRET || "default-webhook-secret-change-me";
+  const SCHEDULER_BOOKING_URL = process.env.SCHEDULER_BOOKING_URL || "https://event-scheduler-1--naveenc1990.replit.app";
+
+  // Validate webhook signature from scheduler
+  function validateWebhookSignature(payload: string, signature: string): boolean {
+    if (!signature) return false;
+    const expectedSignature = crypto
+      .createHmac("sha256", SCHEDULER_WEBHOOK_SECRET)
+      .update(payload)
+      .digest("hex");
+    return crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSignature));
+  }
+
+  // Booking webhook schema
+  const trainingBookingWebhookSchema = z.object({
+    eventType: z.enum(["booking.created", "booking.updated", "booking.cancelled"]),
+    bookingId: z.string(),
+    customer: z.object({
+      name: z.string(),
+      email: z.string().email(),
+      phone: z.string(),
+      company: z.string().optional(),
+    }),
+    sessionType: z.string().optional(),
+    startAt: z.string(),
+    endAt: z.string().optional(),
+    timezone: z.string().optional(),
+  });
+
+  // Receive booking notifications from the event scheduler
+  app.post("/api/training-bookings/webhook", async (req, res) => {
+    try {
+      console.log("[Training Webhook] Received booking notification");
+      
+      // Validate webhook signature (optional - can be enabled when secret is configured)
+      const signature = req.headers["x-webhook-signature"] as string;
+      if (SCHEDULER_WEBHOOK_SECRET !== "default-webhook-secret-change-me" && signature) {
+        const payload = JSON.stringify(req.body);
+        if (!validateWebhookSignature(payload, signature)) {
+          console.log("[Training Webhook] Invalid signature");
+          return res.status(401).json({ error: "Invalid signature" });
+        }
+      }
+
+      // Parse and validate the request body
+      const data = trainingBookingWebhookSchema.parse(req.body);
+      console.log(`[Training Webhook] Event: ${data.eventType}, Booking: ${data.bookingId}, Phone: ${data.customer.phone}`);
+
+      const normalizedPhone = normalizePhoneNumber(data.customer.phone);
+
+      if (data.eventType === "booking.created" || data.eventType === "booking.updated") {
+        // Check if booking already exists
+        const existingBooking = await storage.getTrainingBookingByBookingId(data.bookingId);
+
+        if (existingBooking) {
+          // Update existing booking
+          await storage.updateTrainingBooking(existingBooking.id, {
+            customerName: data.customer.name,
+            customerEmail: data.customer.email,
+            company: data.customer.company || null,
+            sessionType: data.sessionType || "1-to-1",
+            startAt: new Date(data.startAt),
+            endAt: data.endAt ? new Date(data.endAt) : null,
+            timezone: data.timezone || "EST",
+            status: "booked",
+          });
+          console.log(`[Training Webhook] Updated booking ${data.bookingId}`);
+        } else {
+          // Try to link to existing contact
+          const contacts = await storage.getContacts();
+          const matchingContact = contacts.find(c => normalizePhoneNumber(c.phoneNumber) === normalizedPhone);
+
+          // Create new booking
+          await storage.createTrainingBooking({
+            bookingId: data.bookingId,
+            contactId: matchingContact?.id || null,
+            phoneNumber: data.customer.phone,
+            customerName: data.customer.name,
+            customerEmail: data.customer.email,
+            company: data.customer.company || null,
+            sessionType: data.sessionType || "1-to-1",
+            startAt: new Date(data.startAt),
+            endAt: data.endAt ? new Date(data.endAt) : null,
+            timezone: data.timezone || "EST",
+            status: "booked",
+          });
+          console.log(`[Training Webhook] Created new booking ${data.bookingId} for ${normalizedPhone}`);
+        }
+      } else if (data.eventType === "booking.cancelled") {
+        const existingBooking = await storage.getTrainingBookingByBookingId(data.bookingId);
+        if (existingBooking) {
+          await storage.cancelTrainingBooking(existingBooking.id);
+          console.log(`[Training Webhook] Cancelled booking ${data.bookingId}`);
+        }
+      }
+
+      res.status(202).json({ success: true, message: "Webhook received" });
+    } catch (error: any) {
+      console.error("[Training Webhook] Error processing webhook:", error);
+      if (error.name === "ZodError") {
+        return res.status(400).json({ error: "Invalid payload format", details: error.errors });
+      }
+      res.status(500).json({ error: "Failed to process webhook" });
+    }
+  });
+
+  // Get all training bookings
+  app.get("/api/training-bookings", async (req, res) => {
+    try {
+      const bookings = await storage.getTrainingBookings();
+      res.json(bookings);
+    } catch (error) {
+      console.error("[Training Bookings] Error fetching bookings:", error);
+      res.status(500).json({ error: "Failed to fetch bookings" });
+    }
+  });
+
+  // Get bookings needing reminders
+  app.get("/api/training-bookings/pending-reminders", async (req, res) => {
+    try {
+      const reminders24h = await storage.getBookingsNeedingReminder24h();
+      const reminders1h = await storage.getBookingsNeedingReminder1h();
+      res.json({
+        pending24h: reminders24h.length,
+        pending1h: reminders1h.length,
+        bookings24h: reminders24h,
+        bookings1h: reminders1h,
+      });
+    } catch (error) {
+      console.error("[Training Bookings] Error fetching pending reminders:", error);
+      res.status(500).json({ error: "Failed to fetch pending reminders" });
+    }
+  });
+
+  // Trigger reminder calls manually (for testing)
+  app.post("/api/training-bookings/process-reminders", async (req, res) => {
+    try {
+      const result = await processTrainingReminders();
+      res.json(result);
+    } catch (error) {
+      console.error("[Training Reminders] Error processing reminders:", error);
+      res.status(500).json({ error: "Failed to process reminders" });
+    }
+  });
+
+  // IVR handler for training reminder calls
+  app.post("/api/twilio/training-reminder", async (req, res) => {
+    const { CallSid, From, To, Digits } = req.body;
+    const bookingId = req.query.bookingId as string;
+    const reminderType = req.query.type as string; // "24h" or "1h"
+
+    console.log(`[Training Reminder] Call ${CallSid}, Booking: ${bookingId}, Type: ${reminderType}, Digits: ${Digits}`);
+
+    const booking = bookingId ? await storage.getTrainingBookingByBookingId(bookingId) : null;
+    
+    if (!booking) {
+      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Say voice="alice">Sorry, we could not find your booking. Goodbye.</Say>
+          <Hangup/>
+        </Response>`;
+      res.type("text/xml").send(twiml);
+      return;
+    }
+
+    // Format date and time for speech
+    const startDate = new Date(booking.startAt);
+    const dateStr = startDate.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
+    const timeStr = startDate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+
+    if (!Digits) {
+      // Initial prompt
+      const timeMessage = reminderType === "24h" 
+        ? `tomorrow, ${dateStr}, at ${timeStr}`
+        : `in about one hour, at ${timeStr}`;
+
+      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Gather input="dtmf" numDigits="1" timeout="10" action="/api/twilio/training-reminder?bookingId=${bookingId}&amp;type=${reminderType}">
+            <Say voice="alice">Hi, this is a reminder from Azuga. You have training scheduled ${timeMessage}.</Say>
+            <Say voice="alice">Press 1 to confirm you will attend. Press 2 if you need to reschedule.</Say>
+          </Gather>
+          <Say voice="alice">We didn't receive a response. Goodbye.</Say>
+          <Hangup/>
+        </Response>`;
+      res.type("text/xml").send(twiml);
+      return;
+    }
+
+    if (Digits === "1") {
+      // Confirmed attendance
+      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Say voice="alice">Thank you for confirming. We look forward to seeing you at your training session. Goodbye!</Say>
+          <Hangup/>
+        </Response>`;
+      res.type("text/xml").send(twiml);
+      return;
+    }
+
+    if (Digits === "2") {
+      // Needs to reschedule - send SMS with booking link
+      await storage.updateTrainingBooking(booking.id, { status: "reschedule_requested" });
+      
+      const rescheduleLink = `${SCHEDULER_BOOKING_URL}`;
+      await sendSMS(
+        booking.phoneNumber,
+        `Azuga Training: You requested to reschedule. Please book a new time here: ${rescheduleLink}`
+      );
+
+      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Say voice="alice">No problem! We've sent you a text message with a link to reschedule your training. Goodbye!</Say>
+          <Hangup/>
+        </Response>`;
+      res.type("text/xml").send(twiml);
+      return;
+    }
+
+    // Invalid input
+    const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+      <Response>
+        <Gather input="dtmf" numDigits="1" timeout="10" action="/api/twilio/training-reminder?bookingId=${bookingId}&amp;type=${reminderType}">
+          <Say voice="alice">Sorry, I didn't understand that. Press 1 to confirm, or press 2 to reschedule.</Say>
+        </Gather>
+        <Say voice="alice">We didn't receive a response. Goodbye.</Say>
+        <Hangup/>
+      </Response>`;
+    res.type("text/xml").send(twiml);
+  });
+
+  // Process training reminders
+  async function processTrainingReminders() {
+    console.log("[Training Reminders] Checking for due reminders...");
+    
+    const reminders24h = await storage.getBookingsNeedingReminder24h();
+    const reminders1h = await storage.getBookingsNeedingReminder1h();
+    
+    let success24h = 0, failed24h = 0;
+    let success1h = 0, failed1h = 0;
+
+    // Process 24-hour reminders
+    for (const booking of reminders24h) {
+      try {
+        console.log(`[Training Reminders] Sending 24h reminder to ${booking.phoneNumber}`);
+        
+        const protocol = "https";
+        const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+        const callbackUrl = `${protocol}://${host}/api/twilio/training-reminder?bookingId=${booking.bookingId}&type=24h`;
+        
+        const callSid = await makeCall(booking.phoneNumber, callbackUrl);
+        
+        if (callSid) {
+          await storage.updateTrainingBooking(booking.id, {
+            reminder24hSentAt: new Date(),
+            reminder24hCallLogId: callSid,
+          });
+          success24h++;
+          console.log(`[Training Reminders] 24h reminder sent successfully to ${booking.phoneNumber}`);
+        } else {
+          failed24h++;
+          console.log(`[Training Reminders] Failed to send 24h reminder to ${booking.phoneNumber}`);
+        }
+        
+        // Rate limiting
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      } catch (error) {
+        console.error(`[Training Reminders] Error sending 24h reminder to ${booking.phoneNumber}:`, error);
+        failed24h++;
+      }
+    }
+
+    // Process 1-hour reminders
+    for (const booking of reminders1h) {
+      try {
+        console.log(`[Training Reminders] Sending 1h reminder to ${booking.phoneNumber}`);
+        
+        const protocol = "https";
+        const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+        const callbackUrl = `${protocol}://${host}/api/twilio/training-reminder?bookingId=${booking.bookingId}&type=1h`;
+        
+        const callSid = await makeCall(booking.phoneNumber, callbackUrl);
+        
+        if (callSid) {
+          await storage.updateTrainingBooking(booking.id, {
+            reminder1hSentAt: new Date(),
+            reminder1hCallLogId: callSid,
+          });
+          success1h++;
+          console.log(`[Training Reminders] 1h reminder sent successfully to ${booking.phoneNumber}`);
+        } else {
+          failed1h++;
+          console.log(`[Training Reminders] Failed to send 1h reminder to ${booking.phoneNumber}`);
+        }
+        
+        // Rate limiting
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      } catch (error) {
+        console.error(`[Training Reminders] Error sending 1h reminder to ${booking.phoneNumber}:`, error);
+        failed1h++;
+      }
+    }
+
+    const result = {
+      processed24h: reminders24h.length,
+      success24h,
+      failed24h,
+      processed1h: reminders1h.length,
+      success1h,
+      failed1h,
+    };
+    
+    console.log(`[Training Reminders] Completed:`, result);
+    return result;
+  }
+
+  // Start the training reminder scheduler - runs every 10 minutes
+  const REMINDER_CHECK_INTERVAL = 10 * 60 * 1000; // 10 minutes
+  setInterval(async () => {
+    try {
+      await processTrainingReminders();
+    } catch (error) {
+      console.error("[Training Reminders] Error in scheduled check:", error);
+    }
+  }, REMINDER_CHECK_INTERVAL);
+  
+  // Run initial reminder check after 60 seconds
+  setTimeout(async () => {
+    console.log("[Training Reminders] Running initial reminder check...");
+    try {
+      await processTrainingReminders();
+    } catch (error) {
+      console.error("[Training Reminders] Error in initial check:", error);
+    }
+  }, 60000);
 
   const httpServer = createServer(app);
 
