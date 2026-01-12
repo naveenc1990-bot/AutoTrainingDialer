@@ -2086,6 +2086,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Test reminder call for a specific booking (bypasses timing checks)
+  app.post("/api/training-bookings/:id/test-reminder", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const booking = await storage.getTrainingBooking(id);
+      
+      if (!booking) {
+        return res.status(404).json({ error: "Booking not found" });
+      }
+      
+      if (booking.status !== "booked") {
+        return res.status(400).json({ error: "Can only test reminders for booked appointments" });
+      }
+
+      console.log(`[Test Reminder] Initiating test call to ${booking.phoneNumber} for booking ${id}`);
+      
+      // Format date and time for speech
+      const startDate = new Date(booking.startAt);
+      const dateStr = startDate.toLocaleDateString("en-US", { 
+        weekday: "long", 
+        month: "long", 
+        day: "numeric",
+        timeZone: "UTC"
+      });
+      const timeStr = startDate.toLocaleTimeString("en-US", { 
+        hour: "numeric", 
+        minute: "2-digit", 
+        hour12: true,
+        timeZone: "UTC"
+      });
+      
+      if (!twilioClient || !twilioPhoneNumber) {
+        return res.status(500).json({ error: "Twilio not configured" });
+      }
+
+      const twiml = `<?xml version="1.0" encoding="UTF-8"?>
+        <Response>
+          <Say voice="Polly.Joanna">Hello! This is a reminder from Azuga about your training session scheduled for ${dateStr} at ${timeStr}. Press 1 to confirm your attendance, or press 2 if you need to reschedule.</Say>
+          <Gather numDigits="1" action="${process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : ""}/api/twilio/training-reminder?bookingId=${booking.id}" method="POST" timeout="10">
+            <Say voice="Polly.Joanna">Press 1 to confirm, or press 2 to reschedule.</Say>
+          </Gather>
+          <Say voice="Polly.Joanna">We didn't receive your response. Goodbye.</Say>
+        </Response>`;
+
+      const call = await twilioClient.calls.create({
+        to: booking.phoneNumber,
+        from: twilioPhoneNumber,
+        twiml: twiml,
+        statusCallback: `${process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : ""}/api/twilio/status`,
+        statusCallbackEvent: ["completed"],
+      });
+
+      console.log(`[Test Reminder] Call initiated: ${call.sid}`);
+      
+      res.json({ 
+        success: true, 
+        message: `Test reminder call initiated to ${booking.phoneNumber}`,
+        callSid: call.sid 
+      });
+    } catch (error) {
+      console.error("[Test Reminder] Error:", error);
+      res.status(500).json({ error: "Failed to initiate test reminder call" });
+    }
+  });
+
   // IVR handler for training reminder calls
   app.post("/api/twilio/training-reminder", async (req, res) => {
     const { CallSid, From, To, Digits } = req.body;

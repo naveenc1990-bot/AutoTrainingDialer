@@ -71,6 +71,27 @@ export default function TrainingBookings() {
     },
   });
 
+  const testReminderMutation = useMutation({
+    mutationFn: async (bookingId: string) => {
+      const response = await apiRequest("POST", `/api/training-bookings/${bookingId}/test-reminder`);
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Test Call Initiated",
+        description: data.message || "Reminder call started successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/training-bookings"] });
+    },
+    onError: () => {
+      toast({
+        title: "Error",
+        description: "Failed to start test reminder call",
+        variant: "destructive",
+      });
+    },
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "booked":
@@ -227,6 +248,7 @@ export default function TrainingBookings() {
                     <TableHead>Date & Time</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Reminder</TableHead>
+                    <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -253,6 +275,18 @@ export default function TrainingBookings() {
                       </TableCell>
                       <TableCell>{getStatusBadge(booking.status)}</TableCell>
                       <TableCell>{getReminderStatus(booking)}</TableCell>
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => testReminderMutation.mutate(booking.id)}
+                          disabled={testReminderMutation.isPending || booking.status !== "booked"}
+                          data-testid={`button-test-reminder-${booking.id}`}
+                        >
+                          <Phone className="h-3 w-3 mr-1" />
+                          Test Call
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
