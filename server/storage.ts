@@ -337,14 +337,16 @@ export class DatabaseStorage implements IStorage {
 
   async getBookingsNeedingReminder24h(): Promise<TrainingBooking[]> {
     const now = new Date();
-    const in23h = new Date(now.getTime() + 23 * 60 * 60 * 1000);
-    const in25h = new Date(now.getTime() + 25 * 60 * 60 * 1000);
+    // Get any bookings in the next 24 hours that haven't had a 24h reminder
+    // This catches both scheduled reminders AND missed ones when app restarts
+    const in1h = new Date(now.getTime() + 1 * 60 * 60 * 1000); // At least 1h away (so 1h reminder can still happen)
+    const in24h = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     
     return await db.select().from(trainingBookings).where(
       and(
         eq(trainingBookings.status, "booked"),
-        gte(trainingBookings.startAt, in23h),
-        lte(trainingBookings.startAt, in25h),
+        gte(trainingBookings.startAt, in1h),
+        lte(trainingBookings.startAt, in24h),
         isNull(trainingBookings.reminder24hSentAt)
       )
     );
@@ -352,14 +354,16 @@ export class DatabaseStorage implements IStorage {
 
   async getBookingsNeedingReminder1h(): Promise<TrainingBooking[]> {
     const now = new Date();
-    const in50min = new Date(now.getTime() + 50 * 60 * 1000);
-    const in70min = new Date(now.getTime() + 70 * 60 * 1000);
+    // Get any bookings in the next 1 hour that haven't had a 1h reminder
+    // Also include bookings up to 10 minutes past (in case we just missed it)
+    const tenMinAgo = new Date(now.getTime() - 10 * 60 * 1000);
+    const in1h = new Date(now.getTime() + 60 * 60 * 1000);
     
     return await db.select().from(trainingBookings).where(
       and(
         eq(trainingBookings.status, "booked"),
-        gte(trainingBookings.startAt, in50min),
-        lte(trainingBookings.startAt, in70min),
+        gte(trainingBookings.startAt, tenMinAgo),
+        lte(trainingBookings.startAt, in1h),
         isNull(trainingBookings.reminder1hSentAt)
       )
     );
