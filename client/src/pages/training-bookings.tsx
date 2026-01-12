@@ -9,6 +9,28 @@ import { format } from "date-fns";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 
+// Format date in UTC (as stored from scheduler - no timezone conversion)
+// The scheduler sends time in the customer's intended timezone but as UTC
+function formatBookingDateTime(date: Date | string, formatStr: "date" | "time"): string {
+  const d = new Date(date);
+  
+  if (formatStr === "date") {
+    return d.toLocaleDateString("en-US", { 
+      timeZone: "UTC", 
+      month: "short", 
+      day: "numeric", 
+      year: "numeric" 
+    });
+  } else {
+    return d.toLocaleTimeString("en-US", { 
+      timeZone: "UTC", 
+      hour: "numeric", 
+      minute: "2-digit", 
+      hour12: true 
+    });
+  }
+}
+
 export default function TrainingBookings() {
   const { toast } = useToast();
   
@@ -223,9 +245,9 @@ export default function TrainingBookings() {
                       </TableCell>
                       <TableCell>
                         <div>
-                          <div>{format(new Date(booking.startAt), "MMM d, yyyy")}</div>
+                          <div>{formatBookingDateTime(booking.startAt, "date")}</div>
                           <div className="text-xs text-muted-foreground">
-                            {format(new Date(booking.startAt), "h:mm a")} {booking.timezone}
+                            {formatBookingDateTime(booking.startAt, "time")} {booking.timezone}
                           </div>
                         </div>
                       </TableCell>
