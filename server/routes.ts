@@ -35,6 +35,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       emailConfigured: Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS),
     });
   });
+
+  // Manual SMS sending endpoint
+  app.post("/api/send-sms", async (req, res) => {
+    try {
+      const { to, message } = req.body;
+      if (!to || !message) {
+        return res.status(400).json({ error: "Missing 'to' or 'message' field" });
+      }
+      const success = await sendSMS(to, message);
+      if (success) {
+        res.json({ success: true, message: `SMS sent to ${to}` });
+      } else {
+        res.status(500).json({ error: "Failed to send SMS" });
+      }
+    } catch (error) {
+      console.error("[SMS] Error:", error);
+      res.status(500).json({ error: "Failed to send SMS" });
+    }
+  });
   app.get("/api/campaigns", async (req, res) => {
     const campaigns = await storage.getCampaigns();
     res.json(campaigns);
