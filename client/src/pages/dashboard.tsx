@@ -93,8 +93,8 @@ export default function Dashboard() {
   });
   
   const trainingStats = {
-    option1: trainingCalls.filter(c => c.outcome === "accepted").length,
-    option2: trainingCalls.filter(c => c.outcome === "declined").length,
+    option1: trainingCalls.filter(c => c.outcome === "accepted" || c.outcome === "accepted-sms-failed").length,
+    option2: trainingCalls.filter(c => c.outcome === "declined" || c.outcome === "declined-link-sent").length,
     option3: trainingCalls.filter(c => c.outcome === "do-not-call").length,
     option4: trainingCalls.filter(c => c.outcome === "callback-scheduled").length,
   };
