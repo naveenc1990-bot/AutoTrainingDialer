@@ -1820,14 +1820,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   async function processScheduledCallbacks() {
     console.log("[Callback Scheduler] Checking for due callbacks...");
     
-    const contacts = await storage.getContacts();
+    const callLogs = await storage.getCallLogs();
     const now = new Date();
     
-    // Find contacts with callbacks scheduled for today or earlier
-    const dueCallbacks = contacts.filter(c => 
-      c.callbackScheduledFor && 
-      new Date(c.callbackScheduledFor) <= now && 
-      !c.doNotCall
+    // Find call logs with callbacks scheduled for today or earlier that haven't been completed
+    const dueCallbacks = callLogs.filter(log => 
+      log.callbackScheduledFor && 
+      new Date(log.callbackScheduledFor) <= now && 
+      !log.callbackCompleted &&
+      log.outcome === "callback-scheduled"
     );
     
     if (dueCallbacks.length === 0) {
@@ -1840,70 +1841,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
     let successCount = 0;
     let failedCount = 0;
     
-    for (const contact of dueCallbacks) {
+    // Track processed phone numbers to avoid duplicate calls
+    const processedPhones = new Set<string>();
+    
+    for (const callLog of dueCallbacks) {
       try {
-        // Find the campaign for this contact
-        const campaign = contact.campaignId ? await storage.getCampaign(contact.campaignId) : null;
+        // Skip if we already processed this phone number in this batch
+        if (processedPhones.has(callLog.phoneNumber)) {
+          console.log(`[Callback Scheduler] Skipping duplicate callback for ${callLog.phoneNumber}`);
+          // Mark as completed to prevent future retries
+          await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+          continue;
+        }
+        
+        // Check if contact is on DNC list
+        const contacts = await storage.getContacts();
+        const contact = contacts.find(c => c.phoneNumber === callLog.phoneNumber);
+        if (contact?.doNotCall) {
+          console.log(`[Callback Scheduler] Skipping ${callLog.phoneNumber} - on DNC list`);
+          await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+          continue;
+        }
+        
+        // Find the campaign for this call log
+        const campaign = callLog.campaignId ? await storage.getCampaign(callLog.campaignId) : null;
         
         if (!campaign) {
-          console.log(`[Callback Scheduler] No campaign found for contact ${contact.phoneNumber}, skipping`);
-          // Clear the callback date so we don't keep trying
-          await storage.updateContact(contact.id, { callbackScheduledFor: null });
+          console.log(`[Callback Scheduler] No campaign found for ${callLog.phoneNumber}, skipping`);
+          await storage.updateCallLog(callLog.id, { callbackCompleted: true });
           continue;
         }
         
-        // Only process training campaigns for now
-        if (campaign.type !== "training") {
-          console.log(`[Callback Scheduler] Contact ${contact.phoneNumber} is not in a training campaign, skipping`);
-          await storage.updateContact(contact.id, { callbackScheduledFor: null });
-          continue;
-        }
+        console.log(`[Callback Scheduler] Initiating callback to ${callLog.phoneNumber}`);
         
-        console.log(`[Callback Scheduler] Initiating callback to ${contact.phoneNumber}`);
-        
-        // Build the callback URL - need to construct it since we don't have request context
+        // Build the callback URL
         const protocol = "https";
         const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
         const callbackUrl = `${protocol}://${host}/api/twilio/voice`;
         
-        // Make the call first to get callSid
-        const callSid = await makeCall(contact.phoneNumber, callbackUrl);
+        // Make the call
+        const callSid = await makeCall(callLog.phoneNumber, callbackUrl);
         
         if (callSid) {
-          // Create call log after successful call initiation
+          // Create new call log for the callback
           await storage.createCallLog({
             campaignId: campaign.id,
-            contactId: contact.id,
-            phoneNumber: contact.phoneNumber,
+            contactId: callLog.contactId,
+            phoneNumber: callLog.phoneNumber,
             status: "initiated",
             callSid,
             ivrPath: "callback-call-placed"
           });
           
-          // Clear the callback date after successful call initiation
-          await storage.updateContact(contact.id, { callbackScheduledFor: null });
+          // Mark original callback as completed
+          await storage.updateCallLog(callLog.id, { 
+            callbackCompleted: true,
+            callbackCallLogId: callSid 
+          });
           
-          console.log(`[Callback Scheduler] Successfully initiated callback to ${contact.phoneNumber}`);
+          // Clear callback from contact if exists
+          if (contact) {
+            await storage.updateContact(contact.id, { callbackScheduledFor: null });
+          }
+          
+          processedPhones.add(callLog.phoneNumber);
+          console.log(`[Callback Scheduler] Successfully initiated callback to ${callLog.phoneNumber}`);
           successCount++;
         } else {
-          // Log the failed call attempt
-          await storage.createCallLog({
-            campaignId: campaign.id,
-            contactId: contact.id,
-            phoneNumber: contact.phoneNumber,
-            status: "failed",
-            outcome: "callback-failed",
-            ivrPath: "callback-failed"
-          });
           failedCount++;
-          console.log(`[Callback Scheduler] Failed to initiate callback to ${contact.phoneNumber}`);
+          console.log(`[Callback Scheduler] Failed to initiate callback to ${callLog.phoneNumber}`);
         }
         
         // Add delay between calls (1 second for Twilio CPS limit)
         await new Promise(resolve => setTimeout(resolve, 1000));
         
       } catch (error) {
-        console.error(`[Callback Scheduler] Error processing callback for ${contact.phoneNumber}:`, error);
+        console.error(`[Callback Scheduler] Error processing callback for ${callLog.phoneNumber}:`, error);
         failedCount++;
       }
     }
