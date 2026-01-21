@@ -62,6 +62,7 @@ export default function Dashboard() {
 
   const activeCampaigns = campaigns.filter(c => c.status === "active").length;
   const totalCalls = filteredCallLogs.length;
+  const uniqueNumbers = new Set(filteredCallLogs.map(l => l.phoneNumber)).size;
   const scheduledAppointments = filteredAppointments.filter(a => a.status === "scheduled").length;
   const completedCalls = filteredCallLogs.filter(c => c.status === "completed").length;
   
@@ -221,8 +222,8 @@ export default function Dashboard() {
         </div>
 
         {isLoading ? (
-          <div className="grid gap-6 md:grid-cols-3">
-            {[...Array(3)].map((_, i) => (
+          <div className="grid gap-6 md:grid-cols-4">
+            {[...Array(4)].map((_, i) => (
               <Card key={i}>
                 <CardHeader className="space-y-0 pb-2">
                   <div className="h-4 w-24 animate-pulse rounded bg-muted" />
@@ -234,7 +235,7 @@ export default function Dashboard() {
             ))}
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-4">
             <StatsCard
               title="Active Campaigns"
               value={activeCampaigns}
@@ -246,6 +247,12 @@ export default function Dashboard() {
               value={totalCalls}
               icon={Phone}
               description="All time"
+            />
+            <StatsCard
+              title="Unique Numbers"
+              value={uniqueNumbers}
+              icon={Users}
+              description="Distinct contacts dialed"
             />
             <StatsCard
               title="Scheduled"

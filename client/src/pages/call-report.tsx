@@ -197,8 +197,11 @@ export default function CallReport() {
     })
     .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime());
 
+  const uniqueNumbers = new Set(filteredLogs.map(l => l.phoneNumber)).size;
+  
   const stats = {
     total: filteredLogs.length,
+    uniqueNumbers,
     accepted: filteredLogs.filter(l => l.outcome === "accepted" || l.outcome === "accepted-sms-failed").length,
     declined: filteredLogs.filter(l => l.outcome === "declined" || l.outcome === "declined-link-sent").length,
     dnc: filteredLogs.filter(l => l.outcome === "do-not-call").length,
@@ -428,13 +431,21 @@ export default function CallReport() {
           </Select>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-7">
+        <div className="grid gap-4 md:grid-cols-8">
           <Card>
             <CardHeader className="space-y-0 pb-2">
-              <p className="text-xs font-medium text-muted-foreground">Total</p>
+              <p className="text-xs font-medium text-muted-foreground">Total Calls</p>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{stats.total}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-blue-200 dark:border-blue-800">
+            <CardHeader className="space-y-0 pb-2">
+              <p className="text-xs font-medium text-blue-600">Unique Numbers</p>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-blue-600">{stats.uniqueNumbers}</div>
             </CardContent>
           </Card>
           <Card className="border-green-200 dark:border-green-800">
