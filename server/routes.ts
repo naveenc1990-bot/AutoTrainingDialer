@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import path from "path";
 import { storage } from "./storage";
 import { insertCampaignSchema, insertContactSchema, insertCallLogSchema, insertAppointmentSchema, insertAvailabilitySlotSchema, insertTrainingBookingSchema } from "@shared/schema";
-import { makeCall, sendSMS, generateTwiML, generateVoicemailTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
+import { makeCall, makeReminderCall, sendSMS, generateTwiML, generateVoicemailTwiML, twilioClient, twilioPhoneNumber } from "./twilio";
 import twilio from "twilio";
 import { sendEmail, generateAppointmentEmail, generateRSLEmail } from "./email";
 import { z } from "zod";
@@ -2228,7 +2228,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
 
     if (Digits === "1") {
-      // Confirmed attendance
+      // Confirmed attendance - update call log outcome
+      const callLog = await storage.getCallLogByCallSid(CallSid);
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { outcome: "reminder-confirmed" });
+        console.log(`[Training Reminder] Customer confirmed attendance, callLogId: ${callLog.id}`);
+      }
+      
       const twiml = `<?xml version="1.0" encoding="UTF-8"?>
         <Response>
           <Say voice="alice">Thank you for confirming. We look forward to seeing you at your training session. Goodbye!</Say>
@@ -2239,7 +2245,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
 
     if (Digits === "2") {
-      // Needs to reschedule - send SMS with booking link
+      // Needs to reschedule - update call log outcome
+      const callLog = await storage.getCallLogByCallSid(CallSid);
+      if (callLog) {
+        await storage.updateCallLog(callLog.id, { outcome: "reminder-reschedule" });
+        console.log(`[Training Reminder] Customer requested reschedule, callLogId: ${callLog.id}`);
+      }
+      
       await storage.updateTrainingBooking(booking.id, { status: "reschedule_requested" });
       
       const rescheduleLink = `${SCHEDULER_BOOKING_URL}`;
@@ -2269,6 +2281,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.type("text/xml").send(twiml);
   });
 
+  // Status callback handler for reminder calls (free - no extra Twilio charge)
+  app.post("/api/twilio/reminder-status", async (req, res) => {
+    const { CallSid, CallStatus, CallDuration } = req.body;
+    const callLogId = req.query.callLogId as string;
+    const bookingId = req.query.bookingId as string;
+    const reminderType = req.query.type as string;
+
+    console.log(`[Reminder Status] CallSid: ${CallSid}, Status: ${CallStatus}, Duration: ${CallDuration}, CallLogId: ${callLogId}`);
+
+    if (callLogId) {
+      try {
+        let outcome: string | undefined;
+        let status: string = CallStatus;
+
+        // Map Twilio status to our status/outcome
+        if (CallStatus === "completed") {
+          status = "completed";
+          // The actual outcome (confirmed/rescheduled) is set in the training-reminder handler
+          // If no outcome was set, default to "reminder-completed"
+          const existingLog = await storage.getCallLog(callLogId);
+          if (!existingLog?.outcome) {
+            outcome = "reminder-completed";
+          }
+        } else if (CallStatus === "busy") {
+          status = "completed";
+          outcome = "busy";
+        } else if (CallStatus === "no-answer") {
+          status = "no-answer";
+          outcome = "no-answer";
+        } else if (CallStatus === "failed") {
+          status = "failed";
+          outcome = "call-failed";
+        } else if (CallStatus === "canceled") {
+          status = "failed";
+          outcome = "canceled";
+        }
+
+        const updateData: any = { status };
+        if (outcome) updateData.outcome = outcome;
+        if (CallDuration) updateData.duration = parseInt(CallDuration, 10);
+
+        await storage.updateCallLog(callLogId, updateData);
+        console.log(`[Reminder Status] Updated call log ${callLogId}: status=${status}, outcome=${outcome || 'unchanged'}`);
+      } catch (error) {
+        console.error(`[Reminder Status] Error updating call log:`, error);
+      }
+    }
+
+    res.sendStatus(200);
+  });
+
   // Process training reminders
   async function processTrainingReminders() {
     console.log("[Training Reminders] Checking for due reminders...");
@@ -2279,6 +2342,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     let success24h = 0, failed24h = 0;
     let success1h = 0, failed1h = 0;
 
+    // Get or create a reminder campaign for tracking
+    let reminderCampaign = (await storage.getCampaigns()).find(c => c.name === "Training Reminders");
+    if (!reminderCampaign) {
+      reminderCampaign = await storage.createCampaign({
+        name: "Training Reminders",
+        description: "Automated reminder calls for scheduled training sessions",
+        type: "training",
+        status: "active",
+      });
+    }
+
     // Process 24-hour reminders
     for (const booking of reminders24h) {
       try {
@@ -2287,17 +2361,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const protocol = "https";
         const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
         const callbackUrl = `${protocol}://${host}/api/twilio/training-reminder?bookingId=${booking.bookingId}&type=24h`;
+        const statusCallbackUrl = `${protocol}://${host}/api/twilio/reminder-status?bookingId=${booking.bookingId}&type=24h`;
         
-        const callSid = await makeCall(booking.phoneNumber, callbackUrl);
+        // Create call log entry first
+        const callLog = await storage.createCallLog({
+          campaignId: reminderCampaign.id,
+          phoneNumber: booking.phoneNumber,
+          status: "initiated",
+        });
+        
+        const callSid = await makeReminderCall(booking.phoneNumber, callbackUrl, statusCallbackUrl + `&callLogId=${callLog.id}`);
         
         if (callSid) {
+          // Update call log with the Twilio CallSid
+          await storage.updateCallLog(callLog.id, { callSid });
+          
           await storage.updateTrainingBooking(booking.id, {
             reminder24hSentAt: new Date(),
-            reminder24hCallLogId: callSid,
+            reminder24hCallLogId: callLog.id,
           });
           success24h++;
-          console.log(`[Training Reminders] 24h reminder sent successfully to ${booking.phoneNumber}`);
+          console.log(`[Training Reminders] 24h reminder sent successfully to ${booking.phoneNumber}, callLogId: ${callLog.id}`);
         } else {
+          await storage.updateCallLog(callLog.id, { status: "failed", outcome: "call-failed" });
           failed24h++;
           console.log(`[Training Reminders] Failed to send 24h reminder to ${booking.phoneNumber}`);
         }
@@ -2318,17 +2404,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const protocol = "https";
         const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
         const callbackUrl = `${protocol}://${host}/api/twilio/training-reminder?bookingId=${booking.bookingId}&type=1h`;
+        const statusCallbackUrl = `${protocol}://${host}/api/twilio/reminder-status?bookingId=${booking.bookingId}&type=1h`;
         
-        const callSid = await makeCall(booking.phoneNumber, callbackUrl);
+        // Create call log entry first
+        const callLog = await storage.createCallLog({
+          campaignId: reminderCampaign.id,
+          phoneNumber: booking.phoneNumber,
+          status: "initiated",
+        });
+        
+        const callSid = await makeReminderCall(booking.phoneNumber, callbackUrl, statusCallbackUrl + `&callLogId=${callLog.id}`);
         
         if (callSid) {
+          // Update call log with the Twilio CallSid
+          await storage.updateCallLog(callLog.id, { callSid });
+          
           await storage.updateTrainingBooking(booking.id, {
             reminder1hSentAt: new Date(),
-            reminder1hCallLogId: callSid,
+            reminder1hCallLogId: callLog.id,
           });
           success1h++;
-          console.log(`[Training Reminders] 1h reminder sent successfully to ${booking.phoneNumber}`);
+          console.log(`[Training Reminders] 1h reminder sent successfully to ${booking.phoneNumber}, callLogId: ${callLog.id}`);
         } else {
+          await storage.updateCallLog(callLog.id, { status: "failed", outcome: "call-failed" });
           failed1h++;
           console.log(`[Training Reminders] Failed to send 1h reminder to ${booking.phoneNumber}`);
         }

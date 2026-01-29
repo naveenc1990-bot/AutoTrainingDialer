@@ -61,6 +61,7 @@ export interface IStorage {
 
   getCallLogs(): Promise<CallLog[]>;
   getCallLog(id: string): Promise<CallLog | undefined>;
+  getCallLogByCallSid(callSid: string): Promise<CallLog | undefined>;
   getCallLogsByCampaign(campaignId: string): Promise<CallLog[]>;
   createCallLog(callLog: InsertCallLog): Promise<CallLog>;
   updateCallLog(id: string, updates: Partial<CallLog>): Promise<CallLog | undefined>;
@@ -201,6 +202,11 @@ export class DatabaseStorage implements IStorage {
 
   async getCallLog(id: string): Promise<CallLog | undefined> {
     const result = await db.select().from(callLogs).where(eq(callLogs.id, id));
+    return result[0];
+  }
+
+  async getCallLogByCallSid(callSid: string): Promise<CallLog | undefined> {
+    const result = await db.select().from(callLogs).where(eq(callLogs.callSid, callSid));
     return result[0];
   }
 

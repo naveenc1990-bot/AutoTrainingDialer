@@ -66,6 +66,37 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
   }
 }
 
+export async function makeReminderCall(to: string, callbackUrl: string, statusCallbackUrl: string): Promise<string | null> {
+  if (!twilioClient || !twilioPhoneNumber) {
+    console.error("Twilio not configured");
+    return null;
+  }
+
+  try {
+    const normalizedTo = normalizePhoneNumber(to);
+    console.log(`[Twilio] Making reminder call to ${to} (normalized: ${normalizedTo})`);
+    
+    const call = await twilioClient.calls.create({
+      to: normalizedTo,
+      from: twilioPhoneNumber,
+      url: callbackUrl,
+      statusCallback: statusCallbackUrl,
+      statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
+      record: false,
+    });
+    console.log(`[Twilio] ✅ Reminder call successful for ${normalizedTo} - SID: ${call.sid}`);
+    return call.sid;
+  } catch (error: any) {
+    console.error(`[Twilio] ❌ Reminder call failed for ${normalizePhoneNumber(to)}:`, {
+      message: error?.message || "Unknown error",
+      code: error?.code || "UNKNOWN",
+      status: error?.status || "UNKNOWN",
+      details: error?.details || "No details",
+    });
+    return null;
+  }
+}
+
 export async function sendSMS(to: string, message: string): Promise<boolean> {
   if (!twilioClient || !twilioPhoneNumber) {
     console.error("Twilio not configured");
