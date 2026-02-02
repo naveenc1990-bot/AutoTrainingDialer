@@ -20,7 +20,24 @@ The backend is built with Express.js and TypeScript on Node.js, using ESM. It fe
 
 ### System Design Choices
 
-The system incorporates intelligent contact management features such as timezone-based dialing (EST → CST → MST → PST), a 48-hour cooldown period for contacts who accepted training (Option 1), permanent DNC for opt-outs (Option 3), and an automatic callback scheduler for contacts requesting a call later (Option 4). It supports multiple campaign types: Training, Device Recovery, and Sales & Demo, each with specific IVR flows and outcome tracking. Voicemail detection and configurable messages are integrated, along with call recording and transcription. A Live Dialing Dashboard provides real-time monitoring, and comprehensive call reports offer detailed analytics and CSV export.
+The system incorporates intelligent contact management features such as timezone-based dialing (EST → CST → MST → PST), a 48-hour cooldown period for contacts who accepted training (Option 1), permanent DNC for opt-outs (Option 3), and an automatic callback scheduler for contacts requesting a call later (Option 4). It supports multiple campaign types: Training, Device Recovery, Sales & Demo, and PHLY, each with specific IVR flows and outcome tracking. Voicemail detection and configurable messages are integrated, along with call recording and transcription. A Live Dialing Dashboard provides real-time monitoring, and comprehensive call reports offer detailed analytics and CSV export.
+
+### PHLY Campaign
+
+PHLY is a separate campaign type for a different team focused on device recovery and troubleshooting. It has its own IVR flow:
+
+- **Option 1**: Return device and receive RSL (Return Shipping Label)
+  - Outcome: "rsl-requested"
+  - Rep manually sends RSL from the PHLY Report
+- **Option 2**: Troubleshoot device
+  - Outcome: "transferred-to-support"
+  - Call is transferred to PHLY support line (configured via `PHLY_SUPPORT_NUMBER` env var)
+
+**Separate Cost Tracking**: PHLY has a dedicated cost report page (`/phly-report`) that shows:
+- Total calls and unique numbers
+- RSL requests vs transfers
+- Cost breakdown with different rates for standard calls vs transferred calls
+- CSV export for billing purposes
 
 ### Timezone Filtering
 

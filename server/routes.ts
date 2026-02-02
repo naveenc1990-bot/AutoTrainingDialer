@@ -551,6 +551,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
           }
+        } else if (campaign.type === "phly") {
+          gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
+          message = "Hello, this is PHLY calling about your Azuga device. We noticed it hasn't been used for a while. Press 1 if you would like to return the device and receive a return shipping label. Press 2 if you need help troubleshooting your device. Thank you!";
+          
+          if (campaign.ivrScript && campaign.ivrScript.trim()) {
+            message = campaign.ivrScript;
+          }
         } else {
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
@@ -1779,6 +1786,99 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
     } catch (error) {
       console.error("[Sales] Error in gather-initial:", error);
+      const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
+      res.type("text/xml");
+      res.send(twiml);
+    }
+  });
+
+  // PHLY Campaign IVR Gather Endpoint
+  app.post("/api/twilio/phly/gather-initial", async (req, res) => {
+    try {
+      console.log("[PHLY] POST request received to gather-initial");
+      console.log("[PHLY] Request body:", JSON.stringify(req.body, null, 2));
+
+      const digitInput = req.body.Digits;
+      const speechResult = req.body.SpeechResult;
+      const callSid = req.body.CallSid;
+
+      console.log(`[PHLY] Received - Digits: ${digitInput}, Speech: ${speechResult}`);
+
+      let digit = digitInput;
+      if (speechResult) {
+        const speech = speechResult.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
+        if (speech.includes("one") || speech.includes("1")) digit = "1";
+        else if (speech.includes("two") || speech.includes("2")) digit = "2";
+      }
+
+      console.log(`[PHLY] Interpreted selection: ${digit}`);
+
+      const callLogs = await storage.getCallLogs();
+      const callLog = callLogs.find(log => log.callSid === callSid);
+      const phoneNumber = callLog?.phoneNumber ?? req.body.From;
+
+      // Option 1: Return device and receive RSL
+      if (digit === "1") {
+        console.log("[PHLY] Option 1 - Return device / RSL selected");
+
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 1 (Return Device/RSL)",
+            outcome: "rsl-requested",
+            endedAt: new Date()
+          });
+        }
+
+        const message = "Thank you! A representative will send you the return shipping label shortly via email. You'll receive instructions on how to ship the device back to us at no cost. Have a great day!";
+        const twiml = generateTwiML(message);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      // Option 2: Troubleshoot device - Transfer to PHLY support line
+      if (digit === "2") {
+        console.log("[PHLY] Option 2 - Troubleshoot device selected, transferring to support");
+
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 2 (Troubleshoot/Transfer)",
+            outcome: "transferred-to-support",
+            endedAt: new Date()
+          });
+        }
+
+        // Transfer to PHLY support line
+        const phlySupportNumber = process.env.PHLY_SUPPORT_NUMBER || "+18005551234";
+        
+        const VoiceResponse = twilio.twiml.VoiceResponse;
+        const response = new VoiceResponse();
+        response.say({ voice: "Polly.Joanna" }, "Please hold while we connect you to our support team.");
+        response.dial({
+          callerId: twilioPhoneNumber,
+          timeout: 30
+        }, phlySupportNumber);
+        response.say({ voice: "Polly.Joanna" }, "We were unable to connect you. Please try again later. Goodbye.");
+        
+        console.log(`[PHLY] Transferring call to support: ${phlySupportNumber}`);
+        res.type("text/xml");
+        res.send(response.toString());
+        return;
+      }
+
+      // Invalid input - retry
+      console.log("[PHLY] Invalid input received");
+      const protocol = req.get("x-forwarded-proto") || req.protocol;
+      const baseUrl = `${protocol}://${req.get("host")}`;
+      const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
+
+      const message = "Sorry, I didn't catch that. Press 1 to return the device and receive a shipping label, or press 2 if you need help troubleshooting your device.";
+      const twiml = generateTwiML(message, gatherUrl);
+      res.type("text/xml");
+      res.send(twiml);
+
+    } catch (error) {
+      console.error("[PHLY] Error in gather-initial:", error);
       const twiml = generateTwiML("We're sorry, an error occurred. Goodbye.");
       res.type("text/xml");
       res.send(twiml);

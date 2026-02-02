@@ -452,6 +452,7 @@ export default function Campaigns() {
                             <SelectItem value="training">Training Invitation</SelectItem>
                             <SelectItem value="device_recovery">Device Recovery</SelectItem>
                             <SelectItem value="sales">Sales & Demo</SelectItem>
+                            <SelectItem value="phly">PHLY</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />

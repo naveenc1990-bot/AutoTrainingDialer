@@ -15,6 +15,7 @@ import Reports from "@/pages/reports";
 import CallReport from "@/pages/call-report";
 import LiveDashboard from "@/pages/live-dashboard";
 import TrainingBookings from "@/pages/training-bookings";
+import PhlyReport from "@/pages/phly-report";
 import Settings from "@/pages/settings";
 import Presentation from "@/pages/presentation";
 import NotFound from "@/pages/not-found";
@@ -31,6 +32,7 @@ function Router() {
       <Route path="/call-report" component={CallReport} />
       <Route path="/live" component={LiveDashboard} />
       <Route path="/training-bookings" component={TrainingBookings} />
+      <Route path="/phly-report" component={PhlyReport} />
       <Route path="/settings" component={Settings} />
       <Route path="/presentation" component={Presentation} />
       <Route component={NotFound} />
