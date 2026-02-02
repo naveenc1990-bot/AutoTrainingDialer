@@ -553,7 +553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         } else if (campaign.type === "phly") {
           gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
-          message = "Hello, this is PHLY calling about your Azuga device. We noticed it hasn't been used for a while. Press 1 if you would like to return the device and receive a return shipping label. Press 2 if you need help troubleshooting your device. Thank you!";
+          message = "Hello, this is a call from the PHLY support team regarding your device. Our records show that your device has not been in use for some time. We're calling to understand how we can assist you. Please choose one of the following options: Press 1 if you would like to return the device and need an RSL. Press 2 if you would like help troubleshooting the device. To repeat these options, press 9.";
           
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
@@ -1809,6 +1809,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const speech = speechResult.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
         if (speech.includes("one") || speech.includes("1")) digit = "1";
         else if (speech.includes("two") || speech.includes("2")) digit = "2";
+        else if (speech.includes("nine") || speech.includes("9")) digit = "9";
       }
 
       console.log(`[PHLY] Interpreted selection: ${digit}`);
@@ -1816,6 +1817,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const callLogs = await storage.getCallLogs();
       const callLog = callLogs.find(log => log.callSid === callSid);
       const phoneNumber = callLog?.phoneNumber ?? req.body.From;
+
+      // Option 9: Repeat options
+      if (digit === "9") {
+        console.log("[PHLY] Option 9 - Repeat options selected");
+        const protocol = req.get("x-forwarded-proto") || req.protocol;
+        const baseUrl = `${protocol}://${req.get("host")}`;
+        const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
+
+        const message = "Please choose one of the following options: Press 1 if you would like to return the device and need an RSL. Press 2 if you would like help troubleshooting the device. To repeat these options, press 9.";
+        const twiml = generateTwiML(message, gatherUrl);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
 
       // Option 1: Return device and receive RSL
       if (digit === "1") {
@@ -1872,7 +1887,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
-      const message = "Sorry, I didn't catch that. Press 1 to return the device and receive a shipping label, or press 2 if you need help troubleshooting your device.";
+      const message = "Sorry, I didn't catch that. Press 1 if you would like to return the device and need an RSL. Press 2 if you would like help troubleshooting the device. To repeat these options, press 9.";
       const twiml = generateTwiML(message, gatherUrl);
       res.type("text/xml");
       res.send(twiml);
