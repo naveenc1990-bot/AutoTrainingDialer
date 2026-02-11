@@ -553,7 +553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         } else if (campaign.type === "phly") {
           gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
-          message = "Hello, this is the PHLY Support Team. Our records show that your device has not been in use. Please choose one of the following options. Press 1 to return the device. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
+          message = "Hello, this is the philly Support Team. Our records show that your device has not been in use. Please choose one of the following options. Press 1 if Return shipping label required to return devices. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
           
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
@@ -1826,7 +1826,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const baseUrl = `${protocol}://${req.get("host")}`;
         const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
-        const message = "Press 1 to return the device. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
+        const message = "Press 1 if Return shipping label required to return devices. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
         const twiml = generateTwiML(message, gatherUrl);
         res.type("text/xml");
         res.send(twiml);
@@ -1908,7 +1908,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
-      const message = "Sorry, I didn't catch that. Press 1 to return the device. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
+      const message = "Sorry, I didn't catch that. Press 1 if Return shipping label required to return devices. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
       const twiml = generateTwiML(message, gatherUrl);
       res.type("text/xml");
       res.send(twiml);
