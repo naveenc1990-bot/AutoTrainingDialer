@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CallLog, Campaign } from "@shared/schema";
-import { Download, Phone, PhoneForwarded, Package, DollarSign, Clock, CalendarIcon } from "lucide-react";
+import { Download, Phone, PhoneForwarded, Package, DollarSign, Clock, CalendarIcon, Car } from "lucide-react";
 import { useState, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -94,6 +94,7 @@ export default function PhlyReport() {
     const totalCalls = filteredCalls.length;
     const completedCalls = filteredCalls.filter(c => c.status === "completed").length;
     const rslRequested = filteredCalls.filter(c => c.outcome === "rsl-requested").length;
+    const keepForVehicle = filteredCalls.filter(c => c.outcome === "keep-for-future-vehicle").length;
     const transferredToSupport = filteredCalls.filter(c => c.outcome === "transferred-to-support").length;
     const totalDuration = filteredCalls.reduce((sum, c) => sum + (c.duration || 0), 0);
     const totalCost = filteredCalls.reduce((sum, c) => sum + calculateCallCost(c.duration, c.outcome), 0);
@@ -103,6 +104,7 @@ export default function PhlyReport() {
       totalCalls,
       completedCalls,
       rslRequested,
+      keepForVehicle,
       transferredToSupport,
       totalDuration,
       totalCost,
@@ -139,6 +141,8 @@ export default function PhlyReport() {
     switch (outcome) {
       case "rsl-requested":
         return <Badge variant="default" data-testid="badge-outcome-rsl">RSL Requested</Badge>;
+      case "keep-for-future-vehicle":
+        return <Badge variant="secondary" data-testid="badge-outcome-keep">Keep for Vehicle</Badge>;
       case "transferred-to-support":
         return <Badge className="bg-blue-500" data-testid="badge-outcome-transfer">Transferred</Badge>;
       case "no-answer":
@@ -224,7 +228,7 @@ export default function PhlyReport() {
         )}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
             <CardTitle className="text-sm font-medium">Total Calls</CardTitle>
@@ -249,12 +253,23 @@ export default function PhlyReport() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
+            <CardTitle className="text-sm font-medium">Keep for Vehicle</CardTitle>
+            <Car className="h-4 w-4 text-muted-foreground" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold" data-testid="text-keep-count">{stats.keepForVehicle}</div>
+            <p className="text-xs text-muted-foreground">Option 2 - Keep device</p>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 gap-2">
             <CardTitle className="text-sm font-medium">Transferred</CardTitle>
             <PhoneForwarded className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold" data-testid="text-transfer-count">{stats.transferredToSupport}</div>
-            <p className="text-xs text-muted-foreground">Option 2 - Support line</p>
+            <p className="text-xs text-muted-foreground">Option 3 - Support line</p>
           </CardContent>
         </Card>
 

@@ -553,7 +553,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         } else if (campaign.type === "phly") {
           gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
-          message = "Hello, this is a call from the PHLY support team regarding your device. Our records show that your device has not been in use for some time. We're calling to understand how we can assist you. Please choose one of the following options: Press 1 if you would like to return the device and need an RSL. Press 2 if you would like help troubleshooting the device. To repeat these options, press 9.";
+          message = "Hello, this is the PHLY Support Team. Our records show that your device has not been in use. Please choose one of the following options. Press 1 to return the device. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
           
           if (campaign.ivrScript && campaign.ivrScript.trim()) {
             message = campaign.ivrScript;
@@ -1809,6 +1809,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const speech = speechResult.toLowerCase().replace(/[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim();
         if (speech.includes("one") || speech.includes("1")) digit = "1";
         else if (speech.includes("two") || speech.includes("2")) digit = "2";
+        else if (speech.includes("three") || speech.includes("3")) digit = "3";
         else if (speech.includes("nine") || speech.includes("9")) digit = "9";
       }
 
@@ -1825,14 +1826,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const baseUrl = `${protocol}://${req.get("host")}`;
         const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
-        const message = "Please choose one of the following options: Press 1 if you would like to return the device and need an RSL. Press 2 if you would like help troubleshooting the device. To repeat these options, press 9.";
+        const message = "Press 1 to return the device. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
         const twiml = generateTwiML(message, gatherUrl);
         res.type("text/xml");
         res.send(twiml);
         return;
       }
 
-      // Option 1: Return device and receive RSL
+      // Option 1: Return device
       if (digit === "1") {
         console.log("[PHLY] Option 1 - Return device / RSL selected");
 
@@ -1851,27 +1852,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return;
       }
 
-      // Option 2: Troubleshoot device - Transfer to PHLY support line
+      // Option 2: Keep device for another vehicle
       if (digit === "2") {
-        console.log("[PHLY] Option 2 - Troubleshoot device selected, transferring to support");
+        console.log("[PHLY] Option 2 - Keep device for future vehicle selected");
 
         if (callLog) {
           await storage.updateCallLog(callLog.id, {
-            ivrPath: (callLog.ivrPath || "") + " > Option 2 (Troubleshoot/Transfer)",
+            ivrPath: (callLog.ivrPath || "") + " > Option 2 (Keep for Future Vehicle)",
+            outcome: "keep-for-future-vehicle",
+            endedAt: new Date()
+          });
+        }
+
+        const message = "Thank you for letting us know! We've noted that you'd like to keep the device for another vehicle. If you need any help in the future, please don't hesitate to reach out. Have a great day!";
+        const twiml = generateTwiML(message);
+        res.type("text/xml");
+        res.send(twiml);
+        return;
+      }
+
+      // Option 3: Troubleshoot / speak with representative - Transfer to PHLY support line
+      if (digit === "3") {
+        console.log("[PHLY] Option 3 - Troubleshoot/representative selected, transferring to support");
+
+        if (callLog) {
+          await storage.updateCallLog(callLog.id, {
+            ivrPath: (callLog.ivrPath || "") + " > Option 3 (Troubleshoot/Transfer)",
             outcome: "transferred-to-support",
             endedAt: new Date()
           });
         }
 
-        // Transfer to PHLY support line
+        // Transfer to PHLY support line - no recording on transferred calls
         const phlySupportNumber = process.env.PHLY_SUPPORT_NUMBER || "+18005551234";
         
         const VoiceResponse = twilio.twiml.VoiceResponse;
         const response = new VoiceResponse();
-        response.say({ voice: "Polly.Joanna" }, "Please hold while we connect you to our support team.");
+        response.say({ voice: "Polly.Joanna" }, "Please hold while we connect you to a representative.");
         response.dial({
           callerId: twilioPhoneNumber,
-          timeout: 30
+          timeout: 30,
+          record: "do-not-record"
         }, phlySupportNumber);
         response.say({ voice: "Polly.Joanna" }, "We were unable to connect you. Please try again later. Goodbye.");
         
@@ -1887,7 +1908,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const baseUrl = `${protocol}://${req.get("host")}`;
       const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
-      const message = "Sorry, I didn't catch that. Press 1 if you would like to return the device and need an RSL. Press 2 if you would like help troubleshooting the device. To repeat these options, press 9.";
+      const message = "Sorry, I didn't catch that. Press 1 to return the device. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
       const twiml = generateTwiML(message, gatherUrl);
       res.type("text/xml");
       res.send(twiml);
