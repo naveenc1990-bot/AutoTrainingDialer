@@ -263,7 +263,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         let followUpLog = null;
         if (log.callbackCallLogId) {
           const followUp = allLogs.find(l => l.callSid === log.callbackCallLogId || l.id === log.callbackCallLogId);
-          followUpLog = followUp || null;
+          if (followUp) {
+            followUpLog = {
+              outcome: followUp.outcome,
+              startedAt: followUp.startedAt,
+              duration: followUp.duration,
+              ivrPath: followUp.ivrPath,
+              answeringMachineDetection: followUp.answeringMachineDetection,
+              status: followUp.status,
+            };
+          }
         }
         return {
           ...log,
