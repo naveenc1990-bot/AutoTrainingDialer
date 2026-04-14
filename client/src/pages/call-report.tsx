@@ -207,6 +207,8 @@ export default function CallReport() {
     dnc: filteredLogs.filter(l => l.outcome === "do-not-call").length,
     callback: filteredLogs.filter(l => l.outcome === "callback-scheduled").length,
     abandoned: filteredLogs.filter(l => l.outcome === "abandoned").length,
+    voicemail: filteredLogs.filter(l => l.outcome === "abandoned" && l.answeringMachineDetection?.toLowerCase().includes("machine")).length,
+    pickedUpNoOption: filteredLogs.filter(l => l.outcome === "abandoned" && !l.answeringMachineDetection?.toLowerCase().includes("machine")).length,
     noAnswer: filteredLogs.filter(l => l.outcome === "no-answer" || l.status === "no-answer").length,
     inProgress: filteredLogs.filter(l => l.status === "initiated" || l.status === "ringing" || l.status === "in-progress").length,
   };
@@ -431,7 +433,7 @@ export default function CallReport() {
           </Select>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-8">
+        <div className="grid gap-4 grid-cols-2 md:grid-cols-5 lg:grid-cols-9">
           <Card>
             <CardHeader className="space-y-0 pb-2">
               <p className="text-xs font-medium text-muted-foreground">Total Calls</p>
@@ -480,12 +482,20 @@ export default function CallReport() {
               <div className="text-2xl font-bold text-cyan-600">{stats.callback}</div>
             </CardContent>
           </Card>
-          <Card>
+          <Card className="border-purple-200 dark:border-purple-800">
             <CardHeader className="space-y-0 pb-2">
-              <p className="text-xs font-medium text-muted-foreground">No Action - Disconnected</p>
+              <p className="text-xs font-medium text-purple-600">Went to Voicemail</p>
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stats.abandoned}</div>
+              <div className="text-2xl font-bold text-purple-600">{stats.voicemail}</div>
+            </CardContent>
+          </Card>
+          <Card className="border-orange-200 dark:border-orange-800">
+            <CardHeader className="space-y-0 pb-2">
+              <p className="text-xs font-medium text-orange-600">Picked Up, No Option</p>
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-orange-600">{stats.pickedUpNoOption}</div>
             </CardContent>
           </Card>
           <Card>
