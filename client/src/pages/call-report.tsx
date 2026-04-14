@@ -488,6 +488,7 @@ export default function CallReport() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-purple-600">{stats.voicemail}</div>
+              <p className="text-xs text-muted-foreground mt-1">Tracked from Apr 14, 2026</p>
             </CardContent>
           </Card>
           <Card className="border-orange-200 dark:border-orange-800">
