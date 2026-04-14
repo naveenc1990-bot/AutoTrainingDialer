@@ -247,6 +247,74 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Callback report - all calls where customer chose callback (option 4)
+  app.get("/api/reports/callbacks", async (req, res) => {
+    try {
+      const allLogs = await storage.getCallLogs();
+      const allCampaigns = await storage.getCampaigns();
+      const campaignMap = Object.fromEntries(allCampaigns.map(c => [c.id, c]));
+
+      const callbackLogs = allLogs.filter(log => 
+        log.outcome === "callback-scheduled" || 
+        log.ivrPath?.includes("callback")
+      );
+
+      const results = await Promise.all(callbackLogs.map(async (log) => {
+        let followUpLog = null;
+        if (log.callbackCallLogId) {
+          const followUp = allLogs.find(l => l.callSid === log.callbackCallLogId || l.id === log.callbackCallLogId);
+          followUpLog = followUp || null;
+        }
+        return {
+          ...log,
+          campaignName: campaignMap[log.campaignId]?.name || "Unknown",
+          followUpLog,
+        };
+      }));
+
+      res.json(results);
+    } catch (error) {
+      console.error("[API] Error fetching callback report:", error);
+      res.status(500).json({ error: "Failed to fetch callback report" });
+    }
+  });
+
+  // Alternate number report - calls where customer entered a different phone number
+  app.get("/api/reports/alternate-numbers", async (req, res) => {
+    try {
+      const allLogs = await storage.getCallLogs();
+      const allCampaigns = await storage.getCampaigns();
+      const campaignMap = Object.fromEntries(allCampaigns.map(c => [c.id, c]));
+
+      const alternateLogs = allLogs.filter(log => log.alternatePhone && log.alternatePhone.trim() !== "");
+
+      const results = alternateLogs.map(log => ({
+        ...log,
+        campaignName: campaignMap[log.campaignId]?.name || "Unknown",
+      }));
+
+      res.json(results);
+    } catch (error) {
+      console.error("[API] Error fetching alternate number report:", error);
+      res.status(500).json({ error: "Failed to fetch alternate number report" });
+    }
+  });
+
+  // Resend SMS to alternate number
+  app.post("/api/calls/send-sms", async (req, res) => {
+    try {
+      const { phoneNumber, message } = req.body;
+      if (!phoneNumber) return res.status(400).json({ error: "Phone number required" });
+      const bookingLink = "https://event-scheduler-1--naveenc1990.replit.app";
+      const smsText = message || `Thank you for choosing to receive training! Please book your training slot at your convenience using this link: ${bookingLink}`;
+      const sent = await sendSMS(phoneNumber, smsText);
+      res.json({ success: sent });
+    } catch (error) {
+      console.error("[API] Error sending SMS:", error);
+      res.status(500).json({ error: "Failed to send SMS" });
+    }
+  });
+
   app.get("/api/appointments", async (req, res) => {
     const appointments = await storage.getAppointments();
     res.json(appointments);
@@ -898,7 +966,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const callLog = callLogs.find(log => log.callSid === callSid);
         if (callLog) {
           await storage.updateCallLog(callLog.id, { 
-            outcome: smsSent ? "accepted" : "accepted-sms-failed"
+            outcome: smsSent ? "accepted" : "accepted-sms-failed",
+            alternatePhone: formattedNumber
           });
           
           // Set 48-hour cooldown for Option 1 (accepted training)

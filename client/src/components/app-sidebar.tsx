@@ -1,4 +1,4 @@
-import { Home, Phone, Users, Calendar, BarChart3, Settings, PhoneCall, Activity, FileText, Presentation, CalendarCheck, DollarSign } from "lucide-react";
+import { Home, Phone, Users, Calendar, BarChart3, Settings, PhoneCall, Activity, FileText, Presentation, CalendarCheck, DollarSign, PhoneForwarded, PhoneMissed } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -63,6 +63,16 @@ const menuItems = [
     title: "PHLY Report",
     url: "/phly-report",
     icon: DollarSign,
+  },
+  {
+    title: "Callback Report",
+    url: "/callback-report",
+    icon: PhoneForwarded,
+  },
+  {
+    title: "Alternate Numbers",
+    url: "/alternate-numbers",
+    icon: PhoneMissed,
   },
   {
     title: "Presentation",

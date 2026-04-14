@@ -52,6 +52,7 @@ export const callLogs = pgTable("call_logs", {
   callbackScheduledFor: timestamp("callback_scheduled_for"),
   callbackCompleted: boolean("callback_completed").default(false),
   callbackCallLogId: varchar("callback_call_log_id"),
+  alternatePhone: text("alternate_phone"),
   callCost: text("call_cost"),
   startedAt: timestamp("started_at").notNull().defaultNow(),
   endedAt: timestamp("ended_at"),
