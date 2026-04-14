@@ -484,7 +484,7 @@ export default function CallReport() {
           </Card>
           <Card className="border-purple-200 dark:border-purple-800">
             <CardHeader className="space-y-0 pb-2">
-              <p className="text-xs font-medium text-purple-600">Went to Voicemail</p>
+              <p className="text-xs font-medium text-purple-600">Voicemail</p>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-purple-600">{stats.voicemail}</div>
