@@ -51,6 +51,9 @@ export async function makeCall(to: string, callbackUrl: string): Promise<string 
       url: callbackUrl,
       statusCallback: statusCallbackUrl,
       statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
+      asyncAmd: "true",
+      asyncAmdStatusCallback: amdCallbackUrl,
+      asyncAmdStatusCallbackMethod: "POST",
       record: false,
     });
     console.log(`[Twilio] ✅ Call successful for ${normalizedTo} - SID: ${call.sid}`);
