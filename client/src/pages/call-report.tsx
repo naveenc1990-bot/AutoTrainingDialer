@@ -492,7 +492,7 @@ export default function CallReport() {
           </Card>
           <Card className="border-orange-200 dark:border-orange-800">
             <CardHeader className="space-y-0 pb-2">
-              <p className="text-xs font-medium text-orange-600">Picked Up, No Option</p>
+              <p className="text-xs font-medium text-orange-600">No Action - Disconnected</p>
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold text-orange-600">{stats.pickedUpNoOption}</div>
