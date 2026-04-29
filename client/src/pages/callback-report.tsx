@@ -1,8 +1,13 @@
+import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Phone, Clock, CheckCircle, PhoneCall, Voicemail, PhoneMissed, PhoneOff, PlayCircle } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Phone, Clock, CheckCircle, PhoneCall, Voicemail,
+  PhoneMissed, PhoneOff, PlayCircle, Square, CheckSquare,
+} from "lucide-react";
 import { format } from "date-fns";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
@@ -52,65 +57,24 @@ function getFollowUpResult(log: FollowUpLog): {
   const status = log.status ?? "";
 
   if (amd.includes("machine") || outcome === "voicemail" || status === "voicemail") {
-    return {
-      label: "Went to Voicemail",
-      detail: "Call connected to voicemail — person did not answer",
-      variant: "secondary",
-      icon: Voicemail,
-    };
+    return { label: "Went to Voicemail", detail: "Call connected to voicemail — person did not answer", variant: "secondary", icon: Voicemail };
   }
-
   if (outcome === "no-answer" || status === "no-answer" || amd.includes("noAnswer")) {
-    return {
-      label: "No Answer",
-      detail: "Phone rang but nobody picked up",
-      variant: "secondary",
-      icon: PhoneMissed,
-    };
+    return { label: "No Answer", detail: "Phone rang but nobody picked up", variant: "secondary", icon: PhoneMissed };
   }
-
   if (outcome === "abandoned" || (status === "completed" && !outcome)) {
-    return {
-      label: "Picked Up — No Option Chosen",
-      detail: "Person answered the call but hung up without pressing any option",
-      variant: "outline",
-      icon: PhoneOff,
-    };
+    return { label: "Picked Up — No Option Chosen", detail: "Person answered but hung up without pressing any option", variant: "outline", icon: PhoneOff };
   }
-
   if (outcome === "accepted" || outcome === "accepted-sms-failed") {
-    return {
-      label: "Accepted Training",
-      detail: "Person answered and pressed Option 1",
-      variant: "default",
-      icon: CheckCircle,
-    };
+    return { label: "Accepted Training", detail: "Person answered and pressed Option 1", variant: "default", icon: CheckCircle };
   }
-
   if (outcome === "not-interested") {
-    return {
-      label: "Not Interested",
-      detail: "Person answered and opted out",
-      variant: "destructive",
-      icon: PhoneOff,
-    };
+    return { label: "Not Interested", detail: "Person answered and opted out", variant: "destructive", icon: PhoneOff };
   }
-
   if (outcome === "callback-scheduled") {
-    return {
-      label: "Requested Another Callback",
-      detail: "Person answered and chose callback again",
-      variant: "secondary",
-      icon: Clock,
-    };
+    return { label: "Requested Another Callback", detail: "Person answered and chose callback again", variant: "secondary", icon: Clock };
   }
-
-  return {
-    label: outcome || status || "Unknown",
-    detail: "Result recorded from the follow-up call",
-    variant: "secondary",
-    icon: Phone,
-  };
+  return { label: outcome || status || "Unknown", detail: "Result recorded from the follow-up call", variant: "secondary", icon: Phone };
 }
 
 export default function CallbackReport() {
@@ -120,20 +84,7 @@ export default function CallbackReport() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const dialNowMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/callbacks/dial-now", {}),
-    onSuccess: async (res: any) => {
-      const data = await res.json();
-      toast({
-        title: `Dialing started`,
-        description: `${data.success} calls initiated${data.failed > 0 ? `, ${data.failed} failed` : ""}`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["/api/reports/callbacks"] });
-    },
-    onError: () => {
-      toast({ title: "Failed to start calls", variant: "destructive" });
-    },
-  });
+  const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const pending = callbacks.filter(c => !c.callbackCompleted);
   const completed = callbacks.filter(c => c.callbackCompleted);
@@ -146,29 +97,90 @@ export default function CallbackReport() {
   });
   const pickedUpNoOption = completed.filter(c => c.followUpLog?.outcome === "abandoned");
 
+  const allIds = callbacks.map(c => c.id);
+  const allSelected = allIds.length > 0 && allIds.every(id => selected.has(id));
+  const someSelected = selected.size > 0;
+
+  function toggleAll() {
+    if (allSelected) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(allIds));
+    }
+  }
+
+  function toggleOne(id: string) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  const dialMutation = useMutation({
+    mutationFn: (ids?: string[]) =>
+      apiRequest("POST", "/api/callbacks/dial-now", ids && ids.length > 0 ? { ids } : {}),
+    onSuccess: async (res: any) => {
+      const data = await res.json();
+      toast({
+        title: "Dialing started",
+        description: `${data.success} call${data.success !== 1 ? "s" : ""} initiated${data.failed > 0 ? `, ${data.failed} failed` : ""}`,
+      });
+      setSelected(new Set());
+      queryClient.invalidateQueries({ queryKey: ["/api/reports/callbacks"] });
+    },
+    onError: () => {
+      toast({ title: "Failed to start calls", variant: "destructive" });
+    },
+  });
+
   return (
     <div className="p-6 space-y-6">
+      {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">Callback Report</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Customers who chose to be called back (Option 4) — scheduled 3 working days later
+            Customers who chose to be called back (Option 4) — select contacts and dial manually
           </p>
         </div>
-        {pending.length > 0 && (
-          <Button
-            onClick={() => dialNowMutation.mutate()}
-            disabled={dialNowMutation.isPending}
-            data-testid="button-dial-callbacks-now"
-          >
-            <PlayCircle className="h-4 w-4 mr-2" />
-            {dialNowMutation.isPending
-              ? `Dialing ${pending.length} callbacks...`
-              : `Dial All ${pending.length} Callbacks Now`}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {someSelected && (
+            <Button
+              onClick={() => dialMutation.mutate(Array.from(selected))}
+              disabled={dialMutation.isPending}
+              data-testid="button-dial-selected"
+            >
+              <PlayCircle className="h-4 w-4 mr-2" />
+              {dialMutation.isPending
+                ? `Dialing ${selected.size}...`
+                : `Dial Selected (${selected.size})`}
+            </Button>
+          )}
+          {!someSelected && callbacks.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={toggleAll}
+              data-testid="button-select-all"
+            >
+              <CheckSquare className="h-4 w-4 mr-2" />
+              Select All ({callbacks.length})
+            </Button>
+          )}
+          {someSelected && (
+            <Button variant="outline" onClick={toggleAll} data-testid="button-toggle-all">
+              {allSelected ? (
+                <><Square className="h-4 w-4 mr-2" />Deselect All</>
+              ) : (
+                <><CheckSquare className="h-4 w-4 mr-2" />Select All</>
+              )}
+            </Button>
+          )}
+        </div>
       </div>
 
+      {/* Stats */}
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
         <Card>
           <CardContent className="pt-5 pb-5">
@@ -220,6 +232,7 @@ export default function CallbackReport() {
         </Card>
       </div>
 
+      {/* List */}
       {isLoading ? (
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground">
@@ -241,7 +254,12 @@ export default function CallbackReport() {
                 Pending Callbacks ({pending.length})
               </h2>
               {pending.map(entry => (
-                <CallbackCard key={entry.id} entry={entry} />
+                <CallbackCard
+                  key={entry.id}
+                  entry={entry}
+                  checked={selected.has(entry.id)}
+                  onToggle={() => toggleOne(entry.id)}
+                />
               ))}
             </div>
           )}
@@ -250,10 +268,15 @@ export default function CallbackReport() {
             <div className="space-y-3">
               <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
                 <CheckCircle className="h-4 w-4 text-green-500" />
-                Completed Callbacks ({completed.length})
+                Called Back ({completed.length})
               </h2>
               {completed.map(entry => (
-                <CallbackCard key={entry.id} entry={entry} />
+                <CallbackCard
+                  key={entry.id}
+                  entry={entry}
+                  checked={selected.has(entry.id)}
+                  onToggle={() => toggleOne(entry.id)}
+                />
               ))}
             </div>
           )}
@@ -263,73 +286,96 @@ export default function CallbackReport() {
   );
 }
 
-function CallbackCard({ entry }: { entry: CallbackEntry }) {
+function CallbackCard({
+  entry,
+  checked,
+  onToggle,
+}: {
+  entry: CallbackEntry;
+  checked: boolean;
+  onToggle: () => void;
+}) {
   const result = entry.followUpLog ? getFollowUpResult(entry.followUpLog) : null;
   const ResultIcon = result?.icon ?? Phone;
 
   return (
-    <Card data-testid={`card-callback-${entry.id}`}>
+    <Card
+      data-testid={`card-callback-${entry.id}`}
+      className={checked ? "ring-2 ring-primary" : ""}
+    >
       <CardContent className="pt-4 pb-4">
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium" data-testid={`text-phone-${entry.id}`}>
-                {formatPhone(entry.phoneNumber)}
-              </span>
-              <Badge variant="outline" className="text-xs">{entry.campaignName}</Badge>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Chose callback on{" "}
-              <span className="font-medium text-foreground">
-                {format(new Date(entry.startedAt), "MMM d, yyyy h:mm a")}
-              </span>
-            </p>
-            {entry.callbackScheduledFor && (
-              <p className="text-xs text-muted-foreground flex items-center gap-1">
-                <Clock className="h-3 w-3" />
-                Scheduled for{" "}
-                <span className="font-medium text-foreground">
-                  {format(new Date(entry.callbackScheduledFor), "MMM d, yyyy")}
-                </span>
-              </p>
-            )}
+        <div className="flex gap-3 items-start">
+          {/* Checkbox */}
+          <div className="pt-0.5">
+            <Checkbox
+              checked={checked}
+              onCheckedChange={onToggle}
+              data-testid={`checkbox-callback-${entry.id}`}
+            />
           </div>
 
-          <div className="flex flex-col items-start gap-2 md:items-end">
-            {!entry.callbackCompleted ? (
-              <Badge variant="outline" data-testid={`status-callback-${entry.id}`}>
-                <Clock className="h-3 w-3 mr-1" />
-                Pending — waiting for scheduled date
-              </Badge>
-            ) : (
-              <Badge variant="default" data-testid={`status-callback-${entry.id}`}>
-                <CheckCircle className="h-3 w-3 mr-1" />
-                Called Back
-              </Badge>
-            )}
-
-            {result && entry.followUpLog && (
-              <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1 max-w-xs">
-                <p className="text-muted-foreground font-medium">Follow-up Result</p>
-                <div className="flex items-center gap-2">
-                  <Badge variant={result.variant} className="text-xs">
-                    <ResultIcon className="h-3 w-3 mr-1" />
-                    {result.label}
-                  </Badge>
-                </div>
-                <p className="text-muted-foreground">{result.detail}</p>
-                <p className="text-muted-foreground">
-                  Called on {format(new Date(entry.followUpLog.startedAt), "MMM d, yyyy h:mm a")}
-                  {entry.followUpLog.duration ? ` · ${entry.followUpLog.duration}s` : ""}
+          {/* Main content */}
+          <div className="flex flex-col gap-3 flex-1 md:flex-row md:items-start md:justify-between">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-medium" data-testid={`text-phone-${entry.id}`}>
+                  {formatPhone(entry.phoneNumber)}
+                </span>
+                <Badge variant="outline" className="text-xs">{entry.campaignName}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Chose callback on{" "}
+                <span className="font-medium text-foreground">
+                  {format(new Date(entry.startedAt), "MMM d, yyyy h:mm a")}
+                </span>
+              </p>
+              {entry.callbackScheduledFor && (
+                <p className="text-xs text-muted-foreground flex items-center gap-1">
+                  <Clock className="h-3 w-3" />
+                  Scheduled for{" "}
+                  <span className="font-medium text-foreground">
+                    {format(new Date(entry.callbackScheduledFor), "MMM d, yyyy")}
+                  </span>
                 </p>
-              </div>
-            )}
+              )}
+            </div>
 
-            {entry.callbackCompleted && !entry.followUpLog && (
-              <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                Call was placed — result tracking in progress
-              </div>
-            )}
+            <div className="flex flex-col items-start gap-2 md:items-end">
+              {!entry.callbackCompleted ? (
+                <Badge variant="outline" data-testid={`status-callback-${entry.id}`}>
+                  <Clock className="h-3 w-3 mr-1" />
+                  Pending
+                </Badge>
+              ) : (
+                <Badge variant="default" data-testid={`status-callback-${entry.id}`}>
+                  <CheckCircle className="h-3 w-3 mr-1" />
+                  Called Back
+                </Badge>
+              )}
+
+              {result && entry.followUpLog && (
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs space-y-1 max-w-xs">
+                  <p className="text-muted-foreground font-medium">Follow-up Result</p>
+                  <div className="flex items-center gap-2">
+                    <Badge variant={result.variant} className="text-xs">
+                      <ResultIcon className="h-3 w-3 mr-1" />
+                      {result.label}
+                    </Badge>
+                  </div>
+                  <p className="text-muted-foreground">{result.detail}</p>
+                  <p className="text-muted-foreground">
+                    Called on {format(new Date(entry.followUpLog.startedAt), "MMM d, yyyy h:mm a")}
+                    {entry.followUpLog.duration ? ` · ${entry.followUpLog.duration}s` : ""}
+                  </p>
+                </div>
+              )}
+
+              {entry.callbackCompleted && !entry.followUpLog && (
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  Call was placed — result tracking in progress
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </CardContent>

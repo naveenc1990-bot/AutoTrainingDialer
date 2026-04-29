@@ -2160,40 +2160,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return { processed: dueCallbacks.length, success: successCount, failed: failedCount };
   }
   
-  // Manual endpoint to dial ALL pending callbacks immediately (bypasses scheduled date)
+  // Manual endpoint to dial selected (or all pending) callbacks immediately
+  // Body: { ids?: string[] }  — if ids provided, dial those specific log IDs; else dial all pending
   app.post("/api/callbacks/dial-now", async (req, res) => {
     try {
-      console.log("[Callback Manual] Manual dial-now triggered");
-      const allLogs = await storage.getCallLogs();
-      const pending = allLogs.filter(log =>
-        !log.callbackCompleted &&
-        log.outcome === "callback-scheduled"
-      );
+      const { ids } = req.body as { ids?: string[] };
+      console.log(`[Callback Manual] dial-now triggered, ids: ${ids ? ids.join(",") : "all-pending"}`);
 
-      if (pending.length === 0) {
-        return res.json({ processed: 0, success: 0, failed: 0, message: "No pending callbacks found" });
+      const allLogs = await storage.getCallLogs();
+      let targets: typeof allLogs;
+
+      if (ids && ids.length > 0) {
+        // Dial specific selected records by ID
+        targets = allLogs.filter(log => ids.includes(log.id));
+      } else {
+        // Dial all pending (not completed) callbacks
+        targets = allLogs.filter(log =>
+          !log.callbackCompleted &&
+          log.outcome === "callback-scheduled"
+        );
       }
 
-      console.log(`[Callback Manual] Found ${pending.length} pending callbacks to dial`);
+      if (targets.length === 0) {
+        return res.json({ processed: 0, success: 0, failed: 0, message: "No callbacks found to dial" });
+      }
+
+      console.log(`[Callback Manual] Dialing ${targets.length} callbacks`);
       let successCount = 0;
       let failedCount = 0;
       const processedPhones = new Set<string>();
+      const contacts = await storage.getContacts();
 
-      for (const callLog of pending) {
+      for (const callLog of targets) {
         try {
           if (processedPhones.has(callLog.phoneNumber)) {
-            await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+            successCount++; // already queued this batch
             continue;
           }
-          const contacts = await storage.getContacts();
           const contact = contacts.find(c => c.phoneNumber === callLog.phoneNumber);
           if (contact?.doNotCall) {
-            await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+            console.log(`[Callback Manual] Skipping ${callLog.phoneNumber} — on DNC`);
+            failedCount++;
             continue;
           }
           const campaign = callLog.campaignId ? await storage.getCampaign(callLog.campaignId) : null;
           if (!campaign) {
-            await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+            console.log(`[Callback Manual] No campaign for ${callLog.phoneNumber}, skipping`);
+            failedCount++;
             continue;
           }
           const protocol = "https";
@@ -2229,7 +2242,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       console.log(`[Callback Manual] Done: ${successCount} dialed, ${failedCount} failed`);
-      res.json({ processed: pending.length, success: successCount, failed: failedCount });
+      res.json({ processed: targets.length, success: successCount, failed: failedCount });
     } catch (error) {
       console.error("[Callback Manual] Error:", error);
       res.status(500).json({ error: "Failed to process callbacks" });
