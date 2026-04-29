@@ -4,6 +4,10 @@ import { setupVite, serveStatic, log } from "./vite";
 
 const app = express();
 
+// Trust Replit's reverse proxy so req.protocol returns "https" and
+// req.hostname reflects the public domain (via x-forwarded-host)
+app.set("trust proxy", 1);
+
 declare module 'http' {
   interface IncomingMessage {
     rawBody: unknown

@@ -27,14 +27,17 @@ export default function LiveDashboard() {
     queryKey: ["/api/campaigns"],
   });
 
-  const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+  const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
   const activeCalls = callLogs.filter(log => {
     const isActiveStatus = log.status === "initiated" || log.status === "ringing" || log.status === "in-progress";
-    const isRecent = new Date(log.startedAt) >= fiveMinutesAgo;
-    return isActiveStatus && isRecent;
+    const isRecent = new Date(log.startedAt) >= tenMinutesAgo;
+    // If the IVR already got a response (outcome is set), the call effectively ended
+    const noOutcomeYet = !log.outcome;
+    return isActiveStatus && isRecent && noOutcomeYet;
   });
   const recentCalls = callLogs
-    .filter(log => log.status === "completed" || log.status === "no-answer" || log.status === "busy")
+    .filter(log => log.status === "completed" || log.status === "no-answer" || log.status === "busy" || !!log.outcome)
+    .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
     .slice(0, 10);
 
   const getTimezoneTime = (tz: string) => {

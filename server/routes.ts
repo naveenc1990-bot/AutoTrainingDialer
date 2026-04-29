@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import path from "path";
 import { storage } from "./storage";
@@ -8,6 +8,14 @@ import twilio from "twilio";
 import { sendEmail, generateAppointmentEmail, generateRSLEmail } from "./email";
 import { z } from "zod";
 import crypto from "crypto";
+
+// Build the base URL for webhook callbacks — works correctly behind Replit's reverse proxy
+// Prefers x-forwarded-host (set by proxy) over the raw Host header
+function getBaseUrl(req: Request): string {
+  const proto = req.get("x-forwarded-proto") || req.protocol || "https";
+  const host = req.get("x-forwarded-host") || req.get("host") || "localhost:5000";
+  return `${proto}://${host}`;
+}
 
 // Normalize phone numbers to ensure proper formatting for Twilio
 function normalizePhoneNumber(phone: string): string {
@@ -395,9 +403,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { campaignId, contactId, phoneNumber } = req.body;
       
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const host = req.get("host");
-      const baseUrl = `${protocol}://${host}`;
+      const baseUrl = getBaseUrl(req);
       const callbackUrl = `${baseUrl}/api/twilio/voice`;
       
       const callSid = await makeCall(phoneNumber, callbackUrl);
@@ -438,9 +444,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Campaign not found" });
       }
       
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const host = req.get("host");
-      const baseUrl = `${protocol}://${host}`;
+      const baseUrl = getBaseUrl(req);
       const callbackUrl = `${baseUrl}/api/twilio/voice`;
       
       const callSid = await makeCall(phoneNumber, callbackUrl);
@@ -531,11 +535,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "No eligible contacts to call (all have already accepted or opted out)" });
       }
 
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const host = req.get("host");
-      const baseUrl = `${protocol}://${host}`;
+      const baseUrl = getBaseUrl(req);
       const callbackUrl = `${baseUrl}/api/twilio/voice`;
 
+      console.log(`[Bulk Call] Base URL for webhooks: ${baseUrl} (host=${req.get("host")} x-forwarded-host=${req.get("x-forwarded-host")})`);
       console.log(`[Bulk Call] Starting calls for ${contactsToCall.length}/${campaignContacts.length} eligible contacts (${campaignContacts.length - contactsToCall.length} already accepted or opted out)`);
       
       // Sort contacts by timezone order: EST -> CST -> MST -> PST
@@ -602,8 +605,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/twilio/voice", async (req, res) => {
     const callSid = req.body.CallSid;
-    const protocol = req.get("x-forwarded-proto") || req.protocol;
-    const baseUrl = `${protocol}://${req.get("host")}`;
+    const baseUrl = getBaseUrl(req);
     
     const callLogs = await storage.getCallLogs();
     const callLog = callLogs.find(log => log.callSid === callSid);
@@ -687,8 +689,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
         }
 
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const confirmUrl = `${baseUrl}/api/twilio/gather-phone-confirm`;
         
         const twiml = generateTwiML(
@@ -786,8 +787,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.type("text/xml");
       res.send(twiml);
     } else {
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const gatherUrl = `${baseUrl}/api/twilio/gather-initial`;
       
       const twiml = generateTwiML(
@@ -859,8 +859,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.type("text/xml");
         res.send(twiml);
       } else if (digit === "5") {
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const newNumberUrl = `${baseUrl}/api/twilio/gather-new-number`;
         
         const twiml = generateTwiML(
@@ -872,8 +871,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.type("text/xml");
         res.send(twiml);
       } else {
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const confirmUrl = `${baseUrl}/api/twilio/gather-phone-confirm`;
         
         const twiml = generateTwiML(
@@ -901,8 +899,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`[IVR] New number entered: ${enteredNumber}, CallSid: ${callSid}`);
 
       if (!enteredNumber || enteredNumber.length < 10) {
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const newNumberUrl = `${baseUrl}/api/twilio/gather-new-number`;
         
         const twiml = generateTwiML(
@@ -916,8 +913,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return;
       }
 
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const confirmUrl = `${baseUrl}/api/twilio/gather-number-confirm?number=${enteredNumber}`;
       
       const digitsSpoken = enteredNumber.split('').join(', ');
@@ -997,8 +993,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.type("text/xml");
         res.send(twiml);
       } else if (digit === "9") {
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const newNumberUrl = `${baseUrl}/api/twilio/gather-new-number`;
         
         const twiml = generateTwiML(
@@ -1010,8 +1005,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.type("text/xml");
         res.send(twiml);
       } else {
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const confirmUrl = `${baseUrl}/api/twilio/gather-number-confirm?number=${confirmedNumber}`;
         
         const twiml = generateTwiML(
@@ -1051,8 +1045,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     };
 
     if (!dayMap[digit]) {
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
       
       const twiml = generateTwiML(
@@ -1069,8 +1062,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const availableSlots = await storage.getAvailableSlots(dayOfWeek);
 
     if (availableSlots.length === 0) {
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const gatherUrl = `${baseUrl}/api/twilio/gather-date`;
       
       const twiml = generateTwiML(
@@ -1096,8 +1088,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       message += `Press ${index + 1} for ${slot.startTime} to ${slot.endTime}. `;
     });
 
-    const protocol = req.get("x-forwarded-proto") || req.protocol;
-    const baseUrl = `${protocol}://${req.get("host")}`;
+    const baseUrl = getBaseUrl(req);
     const gatherUrl = `${baseUrl}/api/twilio/gather-slot?day=${digit}`;
     
     const twiml = generateTwiML(message, gatherUrl);
@@ -1133,8 +1124,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const slotIndex = parseInt(digit) - 1;
 
     if (slotIndex < 0 || slotIndex >= availableSlots.length) {
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const gatherUrl = `${baseUrl}/api/twilio/gather-slot?day=${dayDigit}`;
       
       const twiml = generateTwiML(
@@ -1206,33 +1196,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   app.post("/api/twilio/status", async (req, res) => {
+    // Always respond 200 first so Twilio doesn't retry on slow DB calls
+    res.status(200).send();
+
     const callSid = req.body.CallSid;
     const callStatus = req.body.CallStatus;
     const callDuration = req.body.CallDuration;
 
-    const callLogs = await storage.getCallLogs();
-    const callLog = callLogs.find(log => log.callSid === callSid);
+    console.log(`[Twilio Status] SID=${callSid} Status=${callStatus} Duration=${callDuration ?? "N/A"}`);
 
-    if (callLog) {
+    if (!callSid || !callStatus) {
+      console.warn("[Twilio Status] Missing CallSid or CallStatus in request body");
+      return;
+    }
+
+    try {
+      const callLogs = await storage.getCallLogs();
+      const callLog = callLogs.find(log => log.callSid === callSid);
+
+      if (!callLog) {
+        console.warn(`[Twilio Status] No call log found for SID ${callSid}`);
+        return;
+      }
+
       const updates: any = { status: callStatus };
 
       if (callStatus === "completed") {
         updates.endedAt = new Date();
-        if (callDuration) {
-          updates.duration = parseInt(callDuration);
-        }
-        if (!callLog.outcome) {
-          updates.outcome = "abandoned";
-        }
-      } else if (callStatus === "no-answer" || callStatus === "busy" || callStatus === "failed" || callStatus === "canceled") {
+        if (callDuration) updates.duration = parseInt(callDuration);
+        if (!callLog.outcome) updates.outcome = "abandoned";
+      } else if (["no-answer", "busy", "failed", "canceled"].includes(callStatus)) {
         updates.outcome = "no-answer";
         updates.endedAt = new Date();
       }
 
       await storage.updateCallLog(callLog.id, updates);
+      console.log(`[Twilio Status] Updated call log ${callLog.id} → status=${callStatus}`);
+    } catch (err) {
+      console.error("[Twilio Status] Error updating call log:", err);
     }
-
-    res.status(200).send();
   });
 
   app.post("/api/twilio/recording", async (req, res) => {
@@ -1295,8 +1297,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         if (campaign?.voicemailMessage && twilioClient) {
           try {
-            const protocol = req.get("x-forwarded-proto") || req.protocol;
-            const baseUrl = `${protocol}://${req.get("host")}`;
+            const baseUrl = getBaseUrl(req);
             const voicemailUrl = `${baseUrl}/api/twilio/voicemail?campaignId=${campaign.id}`;
             
             await twilioClient.calls(callSid).update({
@@ -1342,8 +1343,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const digit = req.body.Digits || req.body.SpeechResult;
       const callSid = req.body.CallSid;
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
 
       console.log(`[Device Recovery] Received digit/speech: ${digit}`);
 
@@ -1481,8 +1481,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const digit = req.body.Digits || req.body.SpeechResult;
       const callSid = req.body.CallSid;
       const emailOnFile = req.query.email as string;
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
 
       const speechToDigit: Record<string, string> = {
         "one": "1", "two": "2", "1": "1", "2": "2"
@@ -1622,8 +1621,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const speechResult = req.body.SpeechResult;
       const callSid = req.body.CallSid;
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
 
       console.log(`[Device Recovery] Email spoken: ${speechResult}`);
 
@@ -1661,8 +1659,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const digit = req.body.Digits || req.body.SpeechResult;
       const callSid = req.body.CallSid;
       const emailAddress = req.query.email as string;
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
 
       const speechToDigit: Record<string, string> = {
         "star": "*", "*": "*", "nine": "9", "9": "9"
@@ -1854,8 +1851,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Invalid input
       console.log("[Sales] Invalid input received");
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const gatherUrl = `${baseUrl}/api/twilio/sales/gather-initial`;
       
       const message = "Sorry, I didn't catch that. Say or press 1 to book a demo, 2 for a trial device, or 3 if you prefer not to be called again.";
@@ -1901,8 +1897,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Option 9: Repeat options
       if (digit === "9") {
         console.log("[PHLY] Option 9 - Repeat options selected");
-        const protocol = req.get("x-forwarded-proto") || req.protocol;
-        const baseUrl = `${protocol}://${req.get("host")}`;
+        const baseUrl = getBaseUrl(req);
         const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
         const message = "Press 1 if Return shipping label required to return devices. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
@@ -1983,8 +1978,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Invalid input - retry
       console.log("[PHLY] Invalid input received");
-      const protocol = req.get("x-forwarded-proto") || req.protocol;
-      const baseUrl = `${protocol}://${req.get("host")}`;
+      const baseUrl = getBaseUrl(req);
       const gatherUrl = `${baseUrl}/api/twilio/phly/gather-initial`;
 
       const message = "Sorry, I didn't catch that. Press 1 if Return shipping label required to return devices. Press 2 if you would like to keep the device for another vehicle. Press 3 for troubleshooting support or to speak with a representative. To repeat these options, press 9.";
