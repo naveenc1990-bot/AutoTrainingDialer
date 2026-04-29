@@ -254,9 +254,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allCampaigns = await storage.getCampaigns();
       const campaignMap = Object.fromEntries(allCampaigns.map(c => [c.id, c]));
 
+      // Only include the original callback request records (outcome = callback-scheduled)
+      // The follow-up call logs (ivrPath = callback-call-placed) are linked via callbackCallLogId
       const callbackLogs = allLogs.filter(log => 
-        log.outcome === "callback-scheduled" || 
-        log.ivrPath?.includes("callback")
+        log.outcome === "callback-scheduled"
       );
 
       const results = await Promise.all(callbackLogs.map(async (log) => {
@@ -2056,12 +2057,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const callLogs = await storage.getCallLogs();
     const now = new Date();
     
-    // Find call logs with callbacks scheduled for today or earlier that haven't been completed
+    // Find call logs pending callback:
+    // - outcome is "callback-scheduled" and not completed
+    // - either no scheduled date (treat as past-due) OR scheduled date is in the past
     const dueCallbacks = callLogs.filter(log => 
-      log.callbackScheduledFor && 
-      new Date(log.callbackScheduledFor) <= now && 
       !log.callbackCompleted &&
-      log.outcome === "callback-scheduled"
+      log.outcome === "callback-scheduled" &&
+      (!log.callbackScheduledFor || new Date(log.callbackScheduledFor) <= now)
     );
     
     if (dueCallbacks.length === 0) {
@@ -2245,7 +2247,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
   }, CALLBACK_CHECK_INTERVAL);
   
   // Run initial check after 30 seconds (allow server to fully start)
+  // Also backfill any old callback records that are missing a scheduled date
   setTimeout(async () => {
+    try {
+      const allLogs = await storage.getCallLogs();
+      const missing = allLogs.filter(log =>
+        log.outcome === "callback-scheduled" &&
+        !log.callbackCompleted &&
+        !log.callbackScheduledFor
+      );
+      if (missing.length > 0) {
+        console.log(`[Callback Scheduler] Backfilling ${missing.length} callbacks missing a scheduled date → setting to now`);
+        const pastDate = new Date(Date.now() - 1000); // 1 second in the past so they're immediately due
+        await Promise.all(missing.map(log =>
+          storage.updateCallLog(log.id, { callbackScheduledFor: pastDate })
+        ));
+        console.log(`[Callback Scheduler] Backfill complete`);
+      }
+    } catch (err) {
+      console.error("[Callback Scheduler] Backfill error:", err);
+    }
+
     console.log("[Callback Scheduler] Running initial callback check...");
     try {
       await processScheduledCallbacks();
