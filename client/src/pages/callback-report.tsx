@@ -1,8 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Phone, Clock, CheckCircle, PhoneCall, Voicemail, PhoneMissed, PhoneOff } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Phone, Clock, CheckCircle, PhoneCall, Voicemail, PhoneMissed, PhoneOff, PlayCircle } from "lucide-react";
 import { format } from "date-fns";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 
 type FollowUpLog = {
   outcome: string | null;
@@ -114,6 +117,23 @@ export default function CallbackReport() {
   const { data: callbacks = [], isLoading } = useQuery<CallbackEntry[]>({
     queryKey: ["/api/reports/callbacks"],
   });
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const dialNowMutation = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/callbacks/dial-now", {}),
+    onSuccess: async (res: any) => {
+      const data = await res.json();
+      toast({
+        title: `Dialing started`,
+        description: `${data.success} calls initiated${data.failed > 0 ? `, ${data.failed} failed` : ""}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/reports/callbacks"] });
+    },
+    onError: () => {
+      toast({ title: "Failed to start calls", variant: "destructive" });
+    },
+  });
 
   const pending = callbacks.filter(c => !c.callbackCompleted);
   const completed = callbacks.filter(c => c.callbackCompleted);
@@ -128,11 +148,25 @@ export default function CallbackReport() {
 
   return (
     <div className="p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Callback Report</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Customers who chose to be called back (Option 4) — scheduled 3 working days later
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Callback Report</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Customers who chose to be called back (Option 4) — scheduled 3 working days later
+          </p>
+        </div>
+        {pending.length > 0 && (
+          <Button
+            onClick={() => dialNowMutation.mutate()}
+            disabled={dialNowMutation.isPending}
+            data-testid="button-dial-callbacks-now"
+          >
+            <PlayCircle className="h-4 w-4 mr-2" />
+            {dialNowMutation.isPending
+              ? `Dialing ${pending.length} callbacks...`
+              : `Dial All ${pending.length} Callbacks Now`}
+          </Button>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">

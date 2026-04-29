@@ -2158,6 +2158,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
     return { processed: dueCallbacks.length, success: successCount, failed: failedCount };
   }
   
+  // Manual endpoint to dial ALL pending callbacks immediately (bypasses scheduled date)
+  app.post("/api/callbacks/dial-now", async (req, res) => {
+    try {
+      console.log("[Callback Manual] Manual dial-now triggered");
+      const allLogs = await storage.getCallLogs();
+      const pending = allLogs.filter(log =>
+        !log.callbackCompleted &&
+        log.outcome === "callback-scheduled"
+      );
+
+      if (pending.length === 0) {
+        return res.json({ processed: 0, success: 0, failed: 0, message: "No pending callbacks found" });
+      }
+
+      console.log(`[Callback Manual] Found ${pending.length} pending callbacks to dial`);
+      let successCount = 0;
+      let failedCount = 0;
+      const processedPhones = new Set<string>();
+
+      for (const callLog of pending) {
+        try {
+          if (processedPhones.has(callLog.phoneNumber)) {
+            await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+            continue;
+          }
+          const contacts = await storage.getContacts();
+          const contact = contacts.find(c => c.phoneNumber === callLog.phoneNumber);
+          if (contact?.doNotCall) {
+            await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+            continue;
+          }
+          const campaign = callLog.campaignId ? await storage.getCampaign(callLog.campaignId) : null;
+          if (!campaign) {
+            await storage.updateCallLog(callLog.id, { callbackCompleted: true });
+            continue;
+          }
+          const protocol = "https";
+          const host = process.env.REPLIT_DEV_DOMAIN || "localhost:5000";
+          const callbackUrl = `${protocol}://${host}/api/twilio/voice`;
+          const callSid = await makeCall(callLog.phoneNumber, callbackUrl);
+          if (callSid) {
+            await storage.createCallLog({
+              campaignId: campaign.id,
+              contactId: callLog.contactId,
+              phoneNumber: callLog.phoneNumber,
+              status: "initiated",
+              callSid,
+              ivrPath: "callback-call-placed"
+            });
+            await storage.updateCallLog(callLog.id, {
+              callbackCompleted: true,
+              callbackCallLogId: callSid
+            });
+            if (contact) {
+              await storage.updateContact(contact.id, { callbackScheduledFor: null });
+            }
+            processedPhones.add(callLog.phoneNumber);
+            successCount++;
+          } else {
+            failedCount++;
+          }
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } catch (err) {
+          console.error(`[Callback Manual] Error for ${callLog.phoneNumber}:`, err);
+          failedCount++;
+        }
+      }
+
+      console.log(`[Callback Manual] Done: ${successCount} dialed, ${failedCount} failed`);
+      res.json({ processed: pending.length, success: successCount, failed: failedCount });
+    } catch (error) {
+      console.error("[Callback Manual] Error:", error);
+      res.status(500).json({ error: "Failed to process callbacks" });
+    }
+  });
+
   // Start the callback scheduler - runs every 5 minutes
   const CALLBACK_CHECK_INTERVAL = 5 * 60 * 1000; // 5 minutes
   setInterval(async () => {
