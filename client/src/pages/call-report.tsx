@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { CallLog, Contact, Campaign } from "@shared/schema";
-import { Download, Phone, CheckCircle, XCircle, PhoneOff, Clock, Filter, CalendarIcon } from "lucide-react";
+import { Download, Phone, CheckCircle, XCircle, PhoneOff, Clock, Filter, CalendarIcon, RefreshCw } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { useState, useMemo } from "react";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -49,6 +51,7 @@ function getFinancialQuarterEnd(date: Date): Date {
 }
 
 export default function CallReport() {
+  const { toast } = useToast();
   const [selectedCampaign, setSelectedCampaign] = useState<string>("all");
   const [outcomeFilter, setOutcomeFilter] = useState<string>("all");
   const [datePreset, setDatePreset] = useState<DateRangePreset>("all");
@@ -238,20 +241,43 @@ export default function CallReport() {
     window.URL.revokeObjectURL(url);
   };
 
+  const syncStaleMutation = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/call-logs/sync-stale"),
+    onSuccess: async (res: any) => {
+      const data = await res.json();
+      await queryClient.invalidateQueries({ queryKey: ["/api/call-logs"] });
+      toast({ title: "Sync complete", description: data.message });
+    },
+    onError: () => {
+      toast({ title: "Sync failed", description: "Could not sync with Twilio.", variant: "destructive" });
+    },
+  });
+
   return (
     <div className="flex-1 overflow-auto">
       <div className="mx-auto max-w-7xl space-y-8 p-8">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-2xl font-semibold">Complete Call Report</h1>
             <p className="text-sm text-muted-foreground">
               Detailed breakdown of who chose what options
             </p>
           </div>
-          <Button variant="outline" onClick={exportToCSV} data-testid="button-export-report">
-            <Download className="mr-2 h-4 w-4" />
-            Export CSV
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() => syncStaleMutation.mutate()}
+              disabled={syncStaleMutation.isPending}
+              data-testid="button-sync-stale-calls"
+            >
+              <RefreshCw className={`mr-2 h-4 w-4 ${syncStaleMutation.isPending ? "animate-spin" : ""}`} />
+              {syncStaleMutation.isPending ? "Syncing..." : "Sync Stale Calls"}
+            </Button>
+            <Button variant="outline" onClick={exportToCSV} data-testid="button-export-report">
+              <Download className="mr-2 h-4 w-4" />
+              Export CSV
+            </Button>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-4">

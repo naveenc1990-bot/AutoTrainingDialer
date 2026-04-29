@@ -255,6 +255,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Sync stale "initiated" calls with Twilio's actual status
+  // Fixes calls stuck at "initiated" when webhooks were unreachable
+  app.post("/api/call-logs/sync-stale", async (req, res) => {
+    if (!twilioClient) {
+      return res.status(503).json({ error: "Twilio not configured" });
+    }
+
+    const tenMinutesAgo = new Date(Date.now() - 10 * 60 * 1000);
+    const allLogs = await storage.getCallLogs();
+    const staleLogs = allLogs.filter(log =>
+      (log.status === "initiated" || log.status === "ringing" || log.status === "in-progress") &&
+      new Date(log.startedAt) < tenMinutesAgo &&
+      log.callSid
+    );
+
+    console.log(`[Sync Stale] Found ${staleLogs.length} stale calls to sync`);
+
+    const results = { synced: 0, errors: 0, skipped: 0 };
+
+    for (const log of staleLogs) {
+      try {
+        const twilioCall = await twilioClient.calls(log.callSid!).fetch();
+        const updates: any = { status: twilioCall.status };
+
+        if (twilioCall.status === "completed") {
+          updates.endedAt = new Date(twilioCall.endTime as unknown as string);
+          if (twilioCall.duration) updates.duration = parseInt(twilioCall.duration);
+          if (!log.outcome) updates.outcome = "no-answer";
+        } else if (["no-answer", "busy", "failed", "canceled"].includes(twilioCall.status)) {
+          updates.outcome = "no-answer";
+          updates.endedAt = new Date();
+        }
+
+        await storage.updateCallLog(log.id, updates);
+        console.log(`[Sync Stale] ${log.callSid} → ${twilioCall.status} (duration: ${twilioCall.duration}s)`);
+        results.synced++;
+      } catch (err: any) {
+        console.error(`[Sync Stale] Failed for ${log.callSid}:`, err?.message);
+        // If Twilio returns 404 (SID not found) or another error, mark as failed
+        await storage.updateCallLog(log.id, { status: "failed", outcome: "no-answer", endedAt: new Date() });
+        results.errors++;
+      }
+    }
+
+    res.json({ ...results, total: staleLogs.length, message: `Synced ${results.synced} calls from Twilio` });
+  });
+
   // Callback report - all calls where customer chose callback (option 4)
   app.get("/api/reports/callbacks", async (req, res) => {
     try {
